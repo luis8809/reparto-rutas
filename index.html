@@ -91,6 +91,10 @@ select{max-width:100%}
 .share b{margin-right:4px}
 body.driver main > section:not(#driverSec), body.driver .actions{display:none}
 .big{font-size:17px;padding:12px 18px}
+details.adv{margin-top:10px;font-size:13px}
+details.adv summary{cursor:pointer;color:var(--muted)}
+.tel{width:130px;padding:4px 7px;font-size:13px}
+a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
 .dnav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
 .pin{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font:700 12px system-ui;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);background:#0b62d6}
 .pin.R{background:#d9480f} .pin.M{background:#7c3aed} .pin.depot{background:#111;border-radius:6px}
@@ -142,6 +146,17 @@ body.driver main > section:not(#driverSec), body.driver .actions{display:none}
         </select>
       </label>
     </div>
+    <details class="adv">
+      <summary>Opciones avanzadas: verificación con Google</summary>
+      <div class="row" style="margin-top:8px">
+        <label class="grow">Clave API de Google Places (opcional)
+          <input id="gkey" type="password" autocomplete="off" placeholder="AIza…">
+        </label>
+        <button id="gkeySave">Guardar clave</button>
+      </div>
+      <p class="hint">Con clave, las direcciones dudosas se verifican buscando la empresa en Google y se completa el teléfono si falta.
+      La clave se guarda solo en este navegador y nunca se incluye en los enlaces que se envían al repartidor.</p>
+    </details>
   </section>
 
   <div class="actions">
@@ -255,6 +270,11 @@ function readRows(wb, fileName){
       note: isPick ? instrLoad : [instrUnload, instrLoad].filter(Boolean).join("\n"),
       window: parseWindow(isPick ? instrLoad : instrUnload),
       tailLift: !!(isPick ? g("Tail Lift Pickup") : g("Tail Lift Delivery")) || /trampilla|tail ?lift/i.test(instrLoad + instrUnload),
+      phone: (() => {
+        const cols = Object.keys(r).filter(k => /phone|tel[eé]f|m[oó]vil|mobile/i.test(k));
+        const side = cols.find(k => isPick ? /(^|\s)(load|consignor|pick)/i.test(k) && !/unload/i.test(k) : /unload|consignee|deliver/i.test(k)) || cols[0];
+        return findPhone(side ? r[side] : "") || findPhone(isPick ? instrLoad : instrUnload + " " + instrLoad);
+      })(),
       depotAddr: clean(isPick ? g("Unloading Address") : g("Loading Address")),
       depotZip: clean(isPick ? g("Unloading Zip") : g("Loading Zip")),
     };
@@ -275,6 +295,7 @@ function readStopsSheet(data, fileName){
       query: clean(g("Dirección para buscar")), qty: "", unit: clean(g("Bultos")),
       note: clean(g("Notas")), window: parseWindow(g("Ventana horaria")),
       tailLift: /s[ií]/i.test(clean(g("Trampilla"))), depotAddr: "", depotZip: "",
+      phone: findPhone(g("Teléfono")) || findPhone(g("Notas")),
     };
     const kgE = +g("Kg entrega") || 0, kgR = +g("Kg recogida") || 0;
     if (/entrega/.test(tipo)) out.push({ ...base, kind: "E", kg: kgE });
@@ -315,6 +336,7 @@ function buildStops(rows){
       window: wins.length ? { from: Math.max(...wins.map(w => w.from)), to: Math.min(...wins.map(w => w.to)) } : null,
       notes: [...new Set(s.items.flatMap(x => x.note.split("\n")).map(l => l.replace(/^[|\s.\/]+/, "").trim()).filter(l => /[a-z0-9]/i.test(l)))].join("\n"),
       tailLift: s.items.some(x => x.tailLift),
+      phone: s.items.map(x => x.phone).find(Boolean) || store.get("tel:" + phoneKey(s.items[0].name)) || "",
       geo: null,
     });
   });
@@ -355,6 +377,66 @@ async function cpInfo(zip){
 }
 
 // Nombre de empresa sin forma jurídica ni sufijos, para buscarlo como lugar
+// ---------- Teléfonos ----------
+// Móviles y fijos españoles (9 dígitos que empiezan por 6, 7, 8 o 9), con o sin +34
+function findPhone(t){
+  const txt = String(t || "");
+  for (const m of txt.matchAll(/(?<!\d)(?:\+34|0034)?[\s.]*[6789](?:[\s.-]?\d){8}(?!\d)/g)){
+    if (/(NIF|CIF|VAT|DNI)[^\d]{0,8}$/i.test(txt.slice(0, m.index))) continue;   // no confundir con NIF/CIF
+    let d = m[0].replace(/\D/g, "");
+    if (d.startsWith("0034")) d = d.slice(4); else if (d.startsWith("34") && d.length === 11) d = d.slice(2);
+    if (/^[6789]\d{8}$/.test(d)) return d;
+  }
+  return "";
+}
+const fmtPhone = d => d ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : "";
+const phoneKey = n => clean(String(n || "").split(" / ")[0]).toUpperCase().replace(/[^A-Z0-9ÑÁÉÍÓÚ]+/g, " ").trim();
+function savePhone(s, d){ s.phone = d; store.set("tel:" + phoneKey(s.items[0].name), d); }
+
+// ---------- Google Places (opcional, con clave del usuario) ----------
+const reliable = g => !!g && (g.level === "ok" || g.level === "google");
+async function googlePlace(textQuery, near){
+  const key = store.get("gkey"); if (!key) throw new Error("falta la clave de Google");
+  const body = { textQuery, languageCode: "es", regionCode: "ES", maxResultCount: 1 };
+  if (near) body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lon }, radius: 15000 } };
+  const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key,
+               "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location,places.nationalPhoneNumber" },
+    body: JSON.stringify(body),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error?.message || "HTTP " + res.status);
+  const p = j.places?.[0]; if (!p) return null;
+  return { name: p.displayName?.text || "", address: p.formattedAddress || "", lat: p.location.latitude, lon: p.location.longitude, phone: findPhone(p.nationalPhoneNumber) };
+}
+// Busca la empresa (con su dirección y, si no, solo con el municipio) y exige que esté en la zona del CP
+async function verifyWithGoogle(s){
+  const cp = await cpInfo(s.zip), biz = bizName(s.names), town = cp?.town || "";
+  for (const q of [`${biz}, ${s.addr}, ${s.zip} ${town}`, `${biz}, ${town || s.zip}`]){
+    const p = await googlePlace(q, cp);
+    if (p && (!cp || km(p, cp) <= 12)) return p;
+  }
+  return null;
+}
+async function googleFix(stops){
+  let n = 0, found = 0;
+  for (const s of stops){
+    setStatus(`Verificando en Google… ${++n}/${stops.length}`);
+    try {
+      const p = await verifyWithGoogle(s);
+      if (p){
+        s.geo = { lat: p.lat, lon: p.lon, level: "google", label: p.address };
+        store.set(GEO_V + s.query + "|" + s.zip, s.geo);
+        if (!s.phone && p.phone) savePhone(s, p.phone);
+        found++;
+      }
+    } catch (e) { setStatus("Google no responde: " + e.message); return -1; }
+    render();
+  }
+  return found;
+}
+
 const bizName = n => clean(String(n || "").split(" / ")[0]).replace(/[,.]?\s*\b(S\.?\s?L\.?U?|S\.?\s?A\.?U?|S\.?\s?COOP\.?|GMBH|SPAIN|ESPA[NÑ]A)\.?\s*$/i, "").replace(/\s+-\s+/g, " ").trim();
 
 async function geocode(query, zip, company){
@@ -411,14 +493,19 @@ async function geocodeAll(onlyBad){
       setStatus("Localizando almacén…");
       state.depot = { query: dq, geo: await geocode(cleanAddr(dm ? dm[1] : dq), dm ? dm[2] : "") };
     }
-    const todo = state.stops.filter(s => !onlyBad || !s.geo || s.geo.level !== "ok");
+    const todo = state.stops.filter(s => !onlyBad || !reliable(s.geo));
     let n = 0;
     for (const s of todo){
       setStatus(`Localizando direcciones… ${++n}/${todo.length}`);
       try { s.geo = await geocode(s.query, s.zip, s.names); } catch (e) { s.geo = { level: "error", label: e.message }; }
       render();
     }
-    const bad = state.stops.filter(s => s.geo?.level !== "ok").length;
+    let bad = state.stops.filter(s => !reliable(s.geo)).length;
+    if (bad && store.get("gkey")){
+      const r = await googleFix(state.stops.filter(s => !reliable(s.geo)));
+      if (r < 0) return;
+      bad = state.stops.filter(s => !reliable(s.geo)).length;
+    }
     setStatus(bad ? `${bad} parada(s) con dirección aproximada o no encontrada: revísalas (edita la dirección o arrastra el pin).` : "Todas las direcciones localizadas.");
   } catch (e) {
     setStatus("Error al geocodificar: " + e.message + ". ¿Tienes conexión?");
@@ -545,7 +632,7 @@ function schedule(){
 // ---------- Enlaces ----------
 const ll = p => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
 // Destino para Google Maps: coordenadas si la posición es fiable; si no, el texto (Google geocodifica mejor)
-const navDest = s => s.geo?.level === "ok" ? ll(s.geo) : `${s.query}, ${s.zip}, España`;
+const navDest = s => reliable(s.geo) ? ll(s.geo) : `${s.query}, ${s.zip}, España`;
 function gmapsLinks(points){
   // Google Maps admite un número limitado de paradas intermedias por enlace: se trocea en tramos de 9.
   const out = [];
@@ -562,8 +649,8 @@ function gmapsLinks(points){
 
 function exportCsv(){
   const sch = schedule(); if (!sch) return;
-  const head = ["Orden","Tipo","Cliente","Dirección","CP","Bultos","Kg entrega","Kg recogida","Ventana","Llegada","Espera min","Fuera de ventana","Carga tras parada kg","Referencias","Notas","Lat","Lon"];
-  const lines = sch.rows.map((x, i) => [i+1, {E:"Entrega",R:"Recogida",M:"Entrega+Recogida"}[x.s.kind], x.s.names, x.s.addr, x.s.zip, x.s.qty,
+  const head = ["Orden","Tipo","Cliente","Teléfono","Dirección","CP","Bultos","Kg entrega","Kg recogida","Ventana","Llegada","Espera min","Fuera de ventana","Carga tras parada kg","Referencias","Notas","Lat","Lon"];
+  const lines = sch.rows.map((x, i) => [i+1, {E:"Entrega",R:"Recogida",M:"Entrega+Recogida"}[x.s.kind], x.s.names, fmtPhone(x.s.phone), x.s.addr, x.s.zip, x.s.qty,
     x.s.kgE, x.s.kgR, x.s.window ? fmtMin(x.s.window.from)+"-"+fmtMin(x.s.window.to) : "", fmtMin(x.arrive), Math.round(x.wait), x.late ? "SÍ" : "",
     Math.round(x.load), x.s.items.map(it => it.ref).join(" "), x.s.notes.replace(/\n/g, " | "), x.s.geo.lat, x.s.geo.lon]);
   const csv = "﻿" + [head, ...lines].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
@@ -620,7 +707,7 @@ function drawMap(order){
   }
   order.forEach((s, i) => {
     if (!s.geo?.lat) return;
-    const warn = s.geo.level !== "ok" ? " warn" : "";
+    const warn = !reliable(s.geo) ? " warn" : "";
     const mk = L.marker([s.geo.lat, s.geo.lon], { draggable: !state.driver,
       icon: L.divIcon({ className: "", html: `<div class="pin ${s.kind}${warn}">${state.route ? i+1 : "•"}</div>`, iconSize: [26,26] }) })
       .bindPopup(`<b>${esc(s.names)}</b><br>${esc(s.addr)} · ${esc(s.zip)}`).addTo(layer);
@@ -639,7 +726,7 @@ function drawMap(order){
 function geoBadge(g){
   if (!g) return '<span class="badge warn">pendiente</span>';
   return { ok: '<span class="badge ok">localizada</span>', revisar: '<span class="badge warn">revisar (CP distinto)</span>',
-           cp: '<span class="badge warn">aprox. por CP</span>', empresa: '<span class="badge warn">por nombre de empresa: verifica</span>', error: '<span class="badge bad">no encontrada</span>' }[g.level] || "";
+           cp: '<span class="badge warn">aprox. por CP</span>', empresa: '<span class="badge warn">por nombre de empresa: verifica</span>', google: '<span class="badge ok">verificada en Google</span>', error: '<span class="badge bad">no encontrada</span>' }[g.level] || "";
 }
 
 function render(){
@@ -688,23 +775,29 @@ function render(){
     const isDone = done[s.key];
     const win = s.window ? `Ventana ${fmtMin(s.window.from)}–${fmtMin(s.window.to)}` : "";
     const kg = [s.kgE ? `entrega ${fmtKg(s.kgE)}` : "", s.kgR ? `recoge ${fmtKg(s.kgR)}` : ""].filter(Boolean).join(" · ");
-    const showFix = !s.geo || s.geo.level !== "ok";
+    const showFix = !reliable(s.geo);
+    const hasKey = !!store.get("gkey");
     return `<div class="stop ${s.kind}${isDone ? " done" : ""}">
       <div class="num">${sch ? i + 1 : "–"}</div>
       <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span><span class="title">${esc(s.names)}</span></div>
       <div class="right">
         ${r ? `<span class="eta">${fmtMin(r.arrive)}</span>` : ""}
         ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a>` : ""}
+        ${s.phone ? `<a class="btn call" href="tel:+34${s.phone}">Llamar</a>` : ""}
         ${sch ? `<span class="move"><button data-mv="-1" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Subir">↑</button><button data-mv="1" data-i="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Bajar">↓</button></span>` : ""}
         ${sch ? `<label style="flex-direction:row;align-items:center"><input type="checkbox" data-done="${esc(s.key)}" ${isDone ? "checked" : ""}> hecho</label>` : ""}
       </div>
-      <div class="meta">${esc(s.addr)} · ${esc(s.zip)}${s.extra ? " · " + esc(s.extra) : ""} ${geoBadge(s.geo)}</div>
+      <div class="meta">${esc(s.addr)} · ${esc(s.zip)}${s.extra ? " · " + esc(s.extra) : ""} ${geoBadge(s.geo)}${s.geo?.level === "google" ? `<br>Google: ${esc(s.geo.label)}` : ""}</div>
+      <div class="meta">Tel. <input class="tel" data-tel="${s.id}" value="${esc(fmtPhone(s.phone))}" placeholder="sin teléfono" inputmode="tel">
+        ${!s.phone ? (hasKey ? `<button data-gtel="${s.id}">Buscar teléfono en Google</button>`
+          : `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent([bizName(s.names), s.extra, s.zip, "teléfono"].filter(Boolean).join(" "))}">Buscar teléfono</a>`) : ""}</div>
       <div class="meta">${esc(s.qty)} · ${kg}${win ? " · " + win : ""}${r ? ` · carga tras parada ${fmtKg(r.load)}` : ""}${s.tailLift ? " · <b>necesita trampilla</b>" : ""}</div>
       ${r && (r.late || r.wait > 0) ? `<div class="alert" style="grid-column:2/3">${r.late ? "Llega fuera de la ventana horaria" : `Espera ${Math.round(r.wait)} min a que abra`}</div>` : ""}
       ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}
       ${showFix ? `<div class="fix"><input data-q="${s.id}" value="${esc(s.query)}" aria-label="Dirección para buscar"><button data-fix="${s.id}">Buscar</button>
         <a class="btn" target="_blank" rel="noopener" title="Busca la empresa en Google Maps para ver su dirección real"
-           href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([bizName(s.names), s.extra, s.zip].filter(Boolean).join(", "))}">Ver empresa en Google</a></div>` : ""}
+           href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([bizName(s.names), s.extra, s.zip].filter(Boolean).join(", "))}">Ver empresa en Google</a>
+        ${hasKey ? `<button data-gver="${s.id}">Verificar en Google</button>` : ""}</div>` : ""}
     </div>`;
   }).join("");
 
@@ -769,6 +862,7 @@ function block(lines, labelRe, x0, x1){
   for (let k = i + 1; k < lines.length; k++){
     const t = seg(lines[k], x0, x1); if (!t) continue;
     if (HEAD.test(norm(t)) || lines[k].y - lines[i].y > 0.12) break;
+    const tm = t.match(/TEL[EÉ]?F?O?N?O?\.?:?\s*(.*)$/i); if (tm && !out.tel) out.tel = findPhone(tm[1]);
     out.push(t.replace(/\s+TEL:.*$/i, "").trim());
   }
   return out.filter(Boolean);
@@ -810,7 +904,7 @@ function parseDoc(words, fileName){
   return {
     file: fileName, kind, name: a.name, street: a.street, zip: a.zip, town: a.town,
     qty: qtyM ? qtyM.match(/^\d{1,4}\s+[A-Z]{2,4}/)[0] : "", kg: kgs.length ? kgs[kgs.length - 1] : 0,
-    ref: code || orderNo, wb: orderNo, date,
+    ref: code || orderNo, wb: orderNo, date, phone: addr.tel || "",
   };
 }
 
@@ -858,6 +952,7 @@ function renderReview(){
       <label>Bultos<input data-f="qty" value="${esc(d.qty)}"></label>
       <label>Kg<input data-f="kg" type="number" step="0.1" value="${d.kg || ""}"></label>
       <label>Referencia<input data-f="ref" value="${esc(d.ref)}"></label>
+      <label>Teléfono<input data-f="phone" value="${esc(fmtPhone(d.phone))}" inputmode="tel"></label>
       <div class="acts"><button class="primary" data-add="${i}">Añadir parada</button><button data-del="${i}">Descartar</button></div>
     </div>`).join("");
 }
@@ -871,7 +966,7 @@ function docToRow(d){
   return {
     op: "Albarán", kind: d.kind, trip: state.trip || "", ref: d.ref, wb: d.wb, name: d.name,
     addr: d.street, zip: d.zip, extra: d.town, qty: "", unit: d.qty, kg: d.kg || 0,
-    note: "Añadida desde albarán " + (d.wb || d.file), window: null, tailLift: false, depotAddr: "", depotZip: "",
+    phone: findPhone(d.phone), note: "Añadida desde albarán " + (d.wb || d.file), window: null, tailLift: false, depotAddr: "", depotZip: "",
     query: cleanAddr(d.street) + (d.town ? ", " + d.town.toUpperCase() : ""),
   };
 }
@@ -934,7 +1029,7 @@ function routePayload(){
     a: { q: state.depot.query, la: r5(state.depot.geo.lat), lo: r5(state.depot.geo.lon) },
     p: sch.rows.map(x => { const s = x.s; return {
       n: s.names, k: s.kind, a: s.addr, z: s.zip, x: s.extra || "", la: r5(s.geo.lat), lo: r5(s.geo.lon),
-      nv: s.geo.level === "ok" ? "" : navDest(s), eta: Math.round(x.arrive),
+      nv: reliable(s.geo) ? "" : navDest(s), eta: Math.round(x.arrive), ph: s.phone || "",
       w: s.window ? fmtMin(s.window.from) + "–" + fmtMin(s.window.to) : "", b: s.qty, e: Math.round(s.kgE), r: Math.round(s.kgR),
       no: s.notes, tl: s.tailLift ? 1 : 0, ref: s.items.map(i => i.ref).filter(Boolean).join(" ") }; }),
   };
@@ -1017,6 +1112,7 @@ function renderDriver(){
       <div class="right">
         <span class="eta">${fmtMin(p.eta)}</span>
         <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(driverDest(s))}">Navegar</a>
+        ${p.ph ? `<a class="btn call" href="tel:+34${esc(p.ph)}">Llamar</a>` : ""}
         <label style="flex-direction:row;align-items:center"><input type="checkbox" data-ddone="${s.key}" ${isDone ? "checked" : ""}> hecho</label>
       </div>
       <div class="meta">${esc(p.a)} · ${esc(p.z)}${p.x ? " · " + esc(p.x) : ""}</div>
@@ -1073,6 +1169,20 @@ $("#stops").addEventListener("click", async e => {
     [o[i], o[j]] = [o[j], o[i]];
     return recomputeFixedOrder();
   }
+  if (e.target.dataset.gver !== undefined || e.target.dataset.gtel !== undefined){
+    const s = state.stops[+(e.target.dataset.gver ?? e.target.dataset.gtel)], onlyTel = e.target.dataset.gtel !== undefined;
+    e.target.disabled = true; setStatus("Consultando Google…");
+    try {
+      const p = await verifyWithGoogle(s);
+      if (!p) setStatus("Google no encuentra la empresa en esa zona. Usa «Ver empresa en Google» o arrastra el pin.");
+      else {
+        if (!onlyTel){ s.geo = { lat: p.lat, lon: p.lon, level: "google", label: p.address }; store.set(GEO_V + s.query + "|" + s.zip, s.geo); state.route = null; }
+        if (p.phone && (!s.phone || onlyTel)) savePhone(s, p.phone);
+        setStatus(onlyTel ? (p.phone ? "Teléfono encontrado: " + fmtPhone(p.phone) : "Google no tiene teléfono de esta empresa.") : "Verificada en Google: " + p.address);
+      }
+    } catch (err) { setStatus("Google no responde: " + err.message); }
+    return render();
+  }
   const id = e.target.dataset.fix; if (id === undefined) return;
   const s = state.stops[+id];
   s.query = $(`[data-q="${id}"]`).value.trim();
@@ -1080,9 +1190,21 @@ $("#stops").addEventListener("click", async e => {
   e.target.disabled = true; setStatus("Buscando " + s.query + "…");
   try { s.geo = await geocode(s.query, s.zip, s.names); } catch (err) { s.geo = { level: "error" }; }
   state.route = null;
-  setStatus(s.geo.level === "ok" ? "Dirección localizada." : "Sigue sin localizarse con precisión: prueba otra forma o arrastra el pin.");
+  setStatus(reliable(s.geo) ? "Dirección localizada." : "Sigue sin localizarse con precisión: prueba otra forma o arrastra el pin.");
   render();
 });
+$("#stops").addEventListener("change", e => {
+  const id = e.target.dataset.tel; if (id === undefined) return;
+  const s = state.stops[+id], d = findPhone(e.target.value);
+  if (e.target.value.trim() && !d) { setStatus("Teléfono no válido (9 dígitos, empieza por 6, 7, 8 o 9)."); return; }
+  savePhone(s, d); setStatus(d ? `Teléfono guardado para ${s.names}.` : "Teléfono borrado."); render();
+});
+$("#gkey").value = store.get("gkey") || "";
+$("#gkeySave").onclick = () => {
+  const k = $("#gkey").value.trim(); store.set("gkey", k || null);
+  setStatus(k ? "Clave de Google guardada en este navegador." + (state.stops.length ? " Pulsa «Reintentar direcciones» para verificar las dudosas." : "") : "Clave de Google borrada.");
+  render();
+};
 $("#stops").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.q !== undefined) $(`[data-fix="${e.target.dataset.q}"]`).click(); });
 $("#stops").addEventListener("change", e => {
   const key = e.target.dataset.done; if (key === undefined) return;

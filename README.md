@@ -12,6 +12,14 @@ App web (un solo `index.html`, sin servidor ni claves) para planificar la ruta d
 ## Enviar la ruta al repartidor
 Tras calcular la ruta, «Enviar ruta al repartidor» (WhatsApp, email, Compartir o Copiar enlace) genera un enlace con la ruta comprimida tras `#r=`. El repartidor lo abre en el móvil y ve solo su ruta: orden, horas, mapa, «Ir a la siguiente parada», Navegar por parada y marcas de «hecho» (guardadas en su móvil). La ruta no se guarda en ningún servidor: va dentro del enlace.
 
+## Teléfonos y llamadas
+- Se leen del Excel (columnas de teléfono o números en las instrucciones), del Excel de paradas (columna «Teléfono») y del albarán (campo TEL: junto a la dirección).
+- En la oficina se pueden escribir o corregir a mano: quedan guardados por empresa en ese navegador.
+- El repartidor tiene botón «Llamar» en cada parada con teléfono.
+
+## Verificación con Google (opcional)
+En «Opciones avanzadas» se puede guardar una clave de la API de Google Places. Con ella, las direcciones dudosas se buscan por nombre de empresa en la zona del CP (máx. 12 km), se marcan «verificada en Google» y se completa el teléfono si falta. La clave solo vive en ese navegador y no viaja en los enlaces al repartidor. Sin clave, cada parada dudosa tiene «Ver empresa en Google» y «Buscar teléfono».
+
 ## Servicios usados (gratuitos, públicos)
 - Geocodificación: Nominatim (OpenStreetMap), máx. 1 petición/s, limitada a la zona de cada código postal.
 - Optimización de ruta: servidor de demostración de OSRM (sin garantías de disponibilidad).
