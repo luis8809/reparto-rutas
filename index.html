@@ -222,9 +222,9 @@ function cleanAddr(a){
   let s = clean(a).toUpperCase();
   s = s.replace(/\(.*?\)/g, " ");
   s = s.replace(/\s(P\.?\s?I\.?|POL\.?\s?IND\.?|POL[IÍ]GONO\s+INDUSTRIAL)(\s.*)?$/, " ");
-  s = s.replace(/\b(NAVES?|LOCAL|PUERTA|PTA\.?|PLANTA|OFICINA)\b.*$/, " ");
+  s = s.replace(/\b(NAVES?|LOCAL|PUERTA|PTA\.?|PLANTA|OFICINA|EDF\.?|EDIF\.?|EDIFICIO)\b.*$/, " ");
   s = s.replace(/,?\s*KM\.?\s*$/, "");
-  s = s.replace(/^C\/\s*/, "CALLE ").replace(/\bAVDA?\.?\s+/g, "AVENIDA ").replace(/\bAV\.\s*/g, "AVENIDA ")
+  s = s.replace(/^C(\/|\.)\s*/, "CALLE ").replace(/\bAVDA?\.?\s+/g, "AVENIDA ").replace(/\bAV\.\s*/g, "AVENIDA ")
        .replace(/\bC(TR|RT)A\.?\s+/g, "CARRETERA ").replace(/\bIND\.?\s+/g, "INDUSTRIAL ").replace(/\bPOL\.\s*/g, "POLIGONO ").replace(/\bPZA\.?\s+/g, "PLAZA ")
        .replace(/\bP[º°]\s*/g, "PASEO ");
   s = s.replace(/(\d+)\s*-\s*\d+/g, "$1");            // 2-4 -> 2
@@ -261,6 +261,8 @@ function readRows(wb, fileName){
       op, kind: isPick ? "R" : "E",
       trip: clean(g("Trip ID")),
       ref: clean(g("Order Code ID") || g("Order ID")), wb: clean(g("WB No")),
+      party: (() => { const n = clean(isPick ? g("Consignee Name") : g("Consignor Name")); return n ? (isPick ? "para " : "de ") + n : ""; })(),
+      etd: clean(g("ETD Local")).slice(0, 10), consignee: clean(g("Consignee Name")),
       name: clean(isPick ? (g("Loading Name") || g("Consignor Name")) : (g("Unloading Name") || g("Consignee Name"))),
       addr: clean(isPick ? g("Loading Address") : g("Unloading Address")),
       zip: clean(isPick ? g("Loading Zip") : g("Unloading Zip")),
@@ -336,6 +338,8 @@ function buildStops(rows){
       window: wins.length ? { from: Math.max(...wins.map(w => w.from)), to: Math.min(...wins.map(w => w.to)) } : null,
       notes: [...new Set(s.items.flatMap(x => x.note.split("\n")).map(l => l.replace(/^[|\s.\/]+/, "").trim()).filter(l => /[a-z0-9]/i.test(l)))].join("\n"),
       tailLift: s.items.some(x => x.tailLift),
+      party: [...new Set(s.items.map(x => x.party).filter(Boolean))].join(" / "),
+      etd: s.items.map(x => x.etd).filter(Boolean).sort((a, b) => dmy(a) - dmy(b))[0] || "",
       phone: s.items.map(x => x.phone).find(Boolean) || store.get("tel:" + phoneKey(s.items[0].name)) || "",
       geo: null,
     });
@@ -380,7 +384,7 @@ async function cpInfo(zip){
 // ---------- Teléfonos ----------
 // Móviles y fijos españoles (9 dígitos que empiezan por 6, 7, 8 o 9), con o sin +34
 function findPhone(t){
-  const txt = String(t || "");
+  const txt = String(t || "").replace(/(\b\d{1,2}[:.]\d{2})(?=\d)/g, "$1 ");
   for (const m of txt.matchAll(/(?<!\d)(?:\+34|0034)?[\s.]*[6789](?:[\s.-]?\d){8}(?!\d)/g)){
     if (/(NIF|CIF|VAT|DNI)[^\d]{0,8}$/i.test(txt.slice(0, m.index))) continue;   // no confundir con NIF/CIF
     let d = m[0].replace(/\D/g, "");
@@ -741,6 +745,9 @@ function render(){
   $("#stopsTitle").textContent = sch ? "3. Ruta optimizada" : "2. Paradas";
   let k = `<div class="kpi"><b>${state.stops.length}</b><span>paradas (${nE} entrega · ${nR} recogida)</span></div>
            <div class="kpi"><b>${state.rows.length}</b><span>órdenes</span></div>`;
+  if (state.excluded?.length) k += `<div class="kpi" title="${esc(state.excluded.map(r => (r.consignee || r.name) + " (" + r.ref + ")").join("\n"))}"><b>${state.excluded.length}</b><span>en el propio almacén, fuera de la ruta: ${esc([...new Set(state.excluded.map(r => r.consignee || r.name))].join(", "))}</span></div>`;
+  const old = state.stops.filter(s => isOld(s.etd)).length;
+  if (old) k += `<div class="kpi bad"><b>${old}</b><span>con fecha prevista de hace más de 7 días: ¿siguen pendientes?</span></div>`;
   if (sch){
     k += `<div class="kpi"><b>${(sch.dist/1000).toFixed(0)} km</b><span>distancia total</span></div>
           <div class="kpi"><b>${fmtDur(sch.totalMin*60)}</b><span>duración (con paradas)</span></div>
@@ -791,6 +798,7 @@ function render(){
       <div class="meta">Tel. <input class="tel" data-tel="${s.id}" value="${esc(fmtPhone(s.phone))}" placeholder="sin teléfono" inputmode="tel">
         ${!s.phone ? (hasKey ? `<button data-gtel="${s.id}">Buscar teléfono en Google</button>`
           : `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent([bizName(s.names), s.extra, s.zip, "teléfono"].filter(Boolean).join(" "))}">Buscar teléfono</a>`) : ""}</div>
+      ${s.party || s.etd ? `<div class="meta">${esc(s.party)}${s.party && s.etd ? " · " : ""}${s.etd ? `<span class="${isOld(s.etd) ? "alert" : ""}">prevista ${esc(s.etd)}</span>` : ""}</div>` : ""}
       <div class="meta">${esc(s.qty)} · ${kg}${win ? " · " + win : ""}${r ? ` · carga tras parada ${fmtKg(r.load)}` : ""}${s.tailLift ? " · <b>necesita trampilla</b>" : ""}</div>
       ${r && (r.late || r.wait > 0) ? `<div class="alert" style="grid-column:2/3">${r.late ? "Llega fuera de la ventana horaria" : `Espera ${Math.round(r.wait)} min a que abra`}</div>` : ""}
       ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}
@@ -1031,7 +1039,7 @@ function routePayload(){
       n: s.names, k: s.kind, a: s.addr, z: s.zip, x: s.extra || "", la: r5(s.geo.lat), lo: r5(s.geo.lon),
       nv: reliable(s.geo) ? "" : navDest(s), eta: Math.round(x.arrive), ph: s.phone || "",
       w: s.window ? fmtMin(s.window.from) + "–" + fmtMin(s.window.to) : "", b: s.qty, e: Math.round(s.kgE), r: Math.round(s.kgR),
-      no: s.notes, tl: s.tailLift ? 1 : 0, ref: s.items.map(i => i.ref).filter(Boolean).join(" ") }; }),
+      no: s.notes, pa: s.party || "", tl: s.tailLift ? 1 : 0, ref: s.items.map(i => i.ref).filter(Boolean).join(" ") }; }),
   };
 }
 function routeText(d, url, short){
@@ -1116,6 +1124,7 @@ function renderDriver(){
         <label style="flex-direction:row;align-items:center"><input type="checkbox" data-ddone="${s.key}" ${isDone ? "checked" : ""}> hecho</label>
       </div>
       <div class="meta">${esc(p.a)} · ${esc(p.z)}${p.x ? " · " + esc(p.x) : ""}</div>
+      ${p.pa ? `<div class="meta">${esc(p.pa)}</div>` : ""}
       <div class="meta">${esc(p.b)}${p.e ? ` · entrega ${fmtKg(p.e)}` : ""}${p.r ? ` · recoge ${fmtKg(p.r)}` : ""}${p.w ? " · Ventana " + esc(p.w) : ""}${p.tl ? " · <b>necesita trampilla</b>" : ""}</div>
       ${p.no || p.ref ? `<div class="notes">${esc([p.no, p.ref && "Ref: " + p.ref].filter(Boolean).join("\n"))}</div>` : ""}
     </div>`; }).join("");
@@ -1145,12 +1154,26 @@ $("#file").addEventListener("change", async e => {
 });
 $("#trip").addEventListener("change", e => loadTrip(e.target.value === "(sin viaje)" ? "" : e.target.value));
 
+// Misma calle que el almacén y mismo municipio (CP con los 4 primeros dígitos iguales)
+const STREET_WORDS = /\b(CALLE|C|CL|AVDA|AV|AVENIDA|PASEO|PS|PLAZA|PZA|CTRA|CARRETERA|CAMINO|RONDA|DE|DEL|LA|LAS|LOS|EL|KM|S|N|NAVE|NAVES|POL|POLIG|IND|POLIGONO|INDUSTRIAL)\b/g;
+const streetKey = a => norm(a).replace(/[^A-Z0-9 ]/g, " ").replace(/\d+/g, " ").replace(STREET_WORDS, " ").replace(/\s+/g, " ").trim();
+function atDepot(addr, zip){
+  const dv = $("#depot").value, dz = (dv.match(/\b(\d{5})\b/) || [, ""])[1];
+  const k = streetKey(addr);
+  return !!k && k === streetKey(dv.replace(/\b\d{5}\b/, "")) && !!zip && !!dz && String(zip).slice(0, 4) === dz.slice(0, 4);
+}
+// "dd/mm/aaaa" -> fecha
+const dmy = t => { const m = String(t || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : new Date(NaN); };
+const isOld = t => { const d = dmy(t); return !isNaN(d) && (Date.now() - d) / 864e5 > 7; };
+
 function loadTrip(trip){
   state.trip = trip;
-  state.rows = state.allRows.filter(r => r.trip === trip);
+  const rows = state.allRows.filter(r => r.trip === trip);
+  const d = guessDepot(rows); if (d) $("#depot").value = d;
+  state.excluded = rows.filter(r => atDepot(r.addr, r.zip));
+  state.rows = rows.filter(r => !atDepot(r.addr, r.zip));
   state.stops = buildStops(state.rows);
   state.route = null;
-  const d = guessDepot(state.rows); if (d) $("#depot").value = d;
   $("#tripLabel").textContent = trip ? "Viaje " + trip : "";
   $("#optimize").disabled = $("#regeo").disabled = !state.stops.length;
   render();
