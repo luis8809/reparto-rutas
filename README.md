@@ -9,6 +9,12 @@ App web (un solo `index.html`, sin servidor ni claves) para planificar la ruta d
 4. Revisa las paradas en amarillo: edita la dirección o arrastra el pin. Las correcciones se guardan en el navegador.
 5. Pulsa **Calcular ruta**: orden de paradas, ETA, ventanas horarias, carga del camión, enlaces a Google Maps y exportación CSV.
 
+## Operaciones ya hechas y prioridades
+- La app lee la columna «Last Trace Status Name» del export. Quedan fuera de la ruta: las recogidas en estado *Pick up done*, *Inbound* u *Outbound* (ya están en plataforma) y las entregas en *End of life cycle*, *POD Available* o *Delivered*. El botón «Incluirlas» las vuelve a meter.
+- Si todas las operaciones constan como hechas (un export posterior al viaje), se muestran todas con un aviso.
+- Las órdenes con `sla = PRIO` llevan la etiqueta PRIO.
+- Las órdenes con la misma calle y número en el mismo CP se agrupan en una sola parada, aunque estén escritas de otra forma («C. FUNDICIONES» / «CALLE FUNDICIONES, S/N»).
+
 ## Enviar la ruta al repartidor
 Tras calcular la ruta, «Enviar ruta al repartidor» (WhatsApp, email, Compartir o Copiar enlace) genera un enlace con la ruta comprimida tras `#r=`. El repartidor lo abre en el móvil y ve solo su ruta: orden, horas, mapa, «Ir a la siguiente parada», Navegar por parada y marcas de «hecho» (guardadas en su móvil). La ruta no se guarda en ningún servidor: va dentro del enlace.
 

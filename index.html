@@ -221,24 +221,35 @@ function setStatus(msg){ $("#status").textContent = msg; }
 function cleanAddr(a){
   let s = clean(a).toUpperCase();
   s = s.replace(/\(.*?\)/g, " ");
-  s = s.replace(/\s(P\.?\s?I\.?|POL\.?\s?IND\.?|POL[IÍ]GONO\s+INDUSTRIAL)(\s.*)?$/, " ");
+  // "CTRA. N-II KM 42, C/VIDEO 6": si hay carretera+km y luego una calle con número, vale la calle
+  { const parts = s.split(/\s*,\s*/); const st = parts.slice(1).find(p => /^(C\/|C\.|CALLE|AVDA?\.?|AVENIDA)\s*[A-Z].*\d/.test(p));
+    if (st && /\bKM\b/.test(parts[0])) s = st; }
+  s = s.replace(/\bS\s*\/\s*N\b\.?/g, " ");                       // S/N
+  s = s.replace(/\bN(?:[ºO°?]|\.?\s?[ºO°])\.?\s*(\d)/g, "$1");     // NO. 11, Nº 6, N?6
+  s = s.replace(/\s(P\.\s?I\.?|PLIND|PL\.?\s?IND\.?|POL\.?\s?IND\.?|POL[IÍ]GONO\s+INDUSTRIAL)\b[A-Z .]*?(?=\s\d+\s*$|$)/, " ");
   s = s.replace(/\b(NAVES?|LOCAL|PUERTA|PTA\.?|PLANTA|OFICINA|EDF\.?|EDIF\.?|EDIFICIO)\b.*$/, " ");
   s = s.replace(/,?\s*KM\.?\s*$/, "");
-  s = s.replace(/^C(\/|\.)\s*/, "CALLE ").replace(/\bAVDA?\.?\s+/g, "AVENIDA ").replace(/\bAV\.\s*/g, "AVENIDA ")
+  s = s.replace(/^C(\/|\.|\s)\s*(?=[A-Z])/, "CALLE ").replace(/\bAVDA?(\.\s*|\s+)/g, "AVENIDA ").replace(/\bAV\.\s*/g, "AVENIDA ").replace(/^AV\s+/, "AVENIDA ")
        .replace(/\bC(TR|RT)A\.?\s+/g, "CARRETERA ").replace(/\bIND\.?\s+/g, "INDUSTRIAL ").replace(/\bPOL\.\s*/g, "POLIGONO ").replace(/\bPZA\.?\s+/g, "PLAZA ")
        .replace(/\bP[º°]\s*/g, "PASEO ");
   s = s.replace(/(\d+)\s*-\s*\d+/g, "$1");            // 2-4 -> 2
   s = s.replace(/,\s*(\d+)\s*,\s*\d+\s*$/, ", $1");     // "43, 45" -> "43"
   s = s.replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ").replace(/[,\s-]+$/, "").trim();
+  // basura tras el número: "6 DCS", "9. PARQUE"
+  s = s.replace(/^([A-Z][^\d]{3,}?\d+[A-Z]?)\b[\s.,]+[A-Z][A-Z .]*$/, "$1");
   return s;
 }
 
 // Ventana horaria en texto libre: "10 A 17 HORAS", "9h to 14h", "7.00h -15.00h", "07:00 - 15:00"
 function parseWindow(t){
   if (!t) return null;
-  const re = /(\d{1,2})(?:[:.](\d{2}))?\s*h?(?:oras|rs)?\s*(?:-|–|\ba\b|\bto\b|\bhasta\b|\bal\b)\s*(\d{1,2})(?:[:.](\d{2}))?/i;
+  const re = /(?<![\d\/.])(\d{1,2})(?:[:.](\d{2}))?\s*h?(?:oras|rs)?\s*(?:-|–|\ba\b|\bto\b|\bhasta\b|\bal\b)\s*(\d{1,2})(?:[:.](\d{2}))?(?![\d\/])/i;
   const m = clean(t).match(re);
-  if (!m) return null;
+  if (!m){
+    const c = clean(t).match(/\b(?:cita|booking|appointment|citado)\b.*?(?<![\d\/.])(\d{1,2})(?:[:.](\d{2}))?\s*h\b/i);
+    if (c && +c[1] < 24){ const f = +c[1]*60 + (+c[2]||0); return { from: Math.max(0, f - 15), to: f + 30, cita: true }; }
+    return null;
+  }
   const from = +m[1]*60 + (+m[2]||0), to = +m[3]*60 + (+m[4]||0);
   if (+m[1] > 23 || +m[3] > 23 || to <= from) return null;
   return { from, to };
@@ -277,6 +288,8 @@ function readRows(wb, fileName){
         const side = cols.find(k => isPick ? /(^|\s)(load|consignor|pick)/i.test(k) && !/unload/i.test(k) : /unload|consignee|deliver/i.test(k)) || cols[0];
         return findPhone(side ? r[side] : "") || findPhone(isPick ? instrLoad : instrUnload + " " + instrLoad);
       })(),
+      status: clean(g("Last Trace Status Name")).split("#")[0],
+      prio: /prio/i.test(clean(g("sla"))),
       depotAddr: clean(isPick ? g("Unloading Address") : g("Loading Address")),
       depotZip: clean(isPick ? g("Unloading Zip") : g("Loading Zip")),
     };
@@ -314,6 +327,10 @@ const ADDRESS_FIXES = {
   "CARRETERA DE ARGANDA A CHINCHON, KM|28500": "CARRETERA DE ARGANDA A CHINCHON KM 2, ARGANDA DEL REY",
   // CCR Logispoint: C/ Rucio 6, Ctra. Antigua de Alcalá a Ajalvir km 2,2 (P.I. Matalanca)
   "CRTA. ANTIGUA DE ALCALÁ, AJALVI KM|28806": "CALLE RUCIO 6, ALCALA DE HENARES",
+  "AV ROANNE S/N P.I EL HENARES|19180": "AVENIDA ROANNE 66, MARCHAMALO",          // Schréder (BORME 2023)
+  "AVDA DE LAS ESTACIONES PLIND LAS 1|28850": "AVENIDA DE LAS ESTACIONES 1, TORREJON DE ARDOZ", // Bomag, P.I. Las Monjas
+  "AVDA.ISLAS FILIPINAS S/N|19210": "AVENIDA ISLAS FILIPINAS, YUNQUERA DE HENARES", // Optimal Care
+  "CALLE LIVORNO, S/N|19004": "CALLE LIVORNO, GUADALAJARA",                  // Witzenmann, P.I. El Henares
 };
 const fixKey = (addr, zip) => clean(addr).toUpperCase().replace(/\s+/g, " ") + "|" + zip;
 const queryFor = (addr, zip) => store.get("fix:" + fixKey(addr, zip)) || ADDRESS_FIXES[fixKey(addr, zip)] || cleanAddr(addr);
@@ -321,7 +338,8 @@ const queryFor = (addr, zip) => store.get("fix:" + fixKey(addr, zip)) || ADDRESS
 function buildStops(rows){
   const map = new Map();
   for (const r of rows){
-    const key = cleanAddr(r.addr) + "|" + r.zip;
+    const ca = cleanAddr(r.addr);
+    const key = (streetKey(ca) || ca) + "#" + ((ca.match(/\d+/) || [""])[0]) + "|" + r.zip;
     if (!map.has(key)) map.set(key, { key, name: r.name, addr: r.addr, zip: r.zip, extra: r.extra, items: [], query: store.get("fix:" + fixKey(r.addr, r.zip)) || r.query || queryFor(r.addr, r.zip) });
     map.get(key).items.push(r);
   }
@@ -338,6 +356,8 @@ function buildStops(rows){
       window: wins.length ? { from: Math.max(...wins.map(w => w.from)), to: Math.min(...wins.map(w => w.to)) } : null,
       notes: [...new Set(s.items.flatMap(x => x.note.split("\n")).map(l => l.replace(/^[|\s.\/]+/, "").trim()).filter(l => /[a-z0-9]/i.test(l)))].join("\n"),
       tailLift: s.items.some(x => x.tailLift),
+      prio: s.items.some(x => x.prio),
+      doneSt: s.items.every(isDoneOp) ? [...new Set(s.items.map(x => x.status))].join(" / ") : "",
       party: [...new Set(s.items.map(x => x.party).filter(Boolean))].join(" / "),
       etd: s.items.map(x => x.etd).filter(Boolean).sort((a, b) => dmy(a) - dmy(b))[0] || "",
       phone: s.items.map(x => x.phone).find(Boolean) || store.get("tel:" + phoneKey(s.items[0].name)) || "",
@@ -746,6 +766,15 @@ function render(){
   let k = `<div class="kpi"><b>${state.stops.length}</b><span>paradas (${nE} entrega · ${nR} recogida)</span></div>
            <div class="kpi"><b>${state.rows.length}</b><span>órdenes</span></div>`;
   if (state.excluded?.length) k += `<div class="kpi" title="${esc(state.excluded.map(r => (r.consignee || r.name) + " (" + r.ref + ")").join("\n"))}"><b>${state.excluded.length}</b><span>en el propio almacén, fuera de la ruta: ${esc([...new Set(state.excluded.map(r => r.consignee || r.name))].join(", "))}</span></div>`;
+  if (state.doneOps?.length){
+    const hidden = !state.includeDone && !state.allDone;
+    k += `<div class="kpi bad" title="${esc(state.doneOps.map(r => r.name + " (" + r.ref + "): " + r.status).join("\n"))}"><b>${state.doneOps.length}</b><span>${state.allDone
+      ? "TODAS constan ya como hechas en el Excel (último estado). Se muestran igualmente: ¿es un export antiguo?"
+      : hidden ? "ya hechas según el Excel (último estado), fuera de la ruta" : "ya hechas según el Excel, incluidas a mano"}
+      ${state.allDone ? "" : `<button id="toggleDone" type="button">${hidden ? "Incluirlas" : "Quitarlas"}</button>`}</span></div>`;
+  }
+  const prio = state.stops.filter(s => s.prio).length;
+  if (prio) k += `<div class="kpi"><b>${prio}</b><span>con prioridad (PRIO)</span></div>`;
   const old = state.stops.filter(s => isOld(s.etd)).length;
   if (old) k += `<div class="kpi bad"><b>${old}</b><span>con fecha prevista de hace más de 7 días: ¿siguen pendientes?</span></div>`;
   if (sch){
@@ -757,6 +786,7 @@ function render(){
     if (late) k += `<div class="kpi bad"><b>${late}</b><span>llegadas fuera de ventana</span></div>`;
   }
   $("#kpis").innerHTML = k;
+  const td = $("#toggleDone"); if (td) td.onclick = () => { state.includeDone = !state.includeDone; loadTrip(state.trip); };
 
   $("#hint").textContent = sch
     ? "La línea azul es la ruta completa (discontinua = aproximada). Con ↑ ↓ en cada parada cambias el orden a mano y se recalculan los tiempos. Puedes arrastrar un pin para corregir su posición."
@@ -786,7 +816,7 @@ function render(){
     const hasKey = !!store.get("gkey");
     return `<div class="stop ${s.kind}${isDone ? " done" : ""}">
       <div class="num">${sch ? i + 1 : "–"}</div>
-      <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span><span class="title">${esc(s.names)}</span></div>
+      <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span><span class="title">${esc(s.names)}</span>${s.prio ? ` <span class="tag" style="background:#b91c1c;color:#fff">PRIO</span>` : ""}${s.doneSt ? ` <span class="alert">ya hecha: ${esc(s.doneSt)}</span>` : ""}</div>
       <div class="right">
         ${r ? `<span class="eta">${fmtMin(r.arrive)}</span>` : ""}
         ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a>` : ""}
@@ -1162,6 +1192,14 @@ function atDepot(addr, zip){
   const k = streetKey(addr);
   return !!k && k === streetKey(dv.replace(/\b\d{5}\b/, "")) && !!zip && !!dz && String(zip).slice(0, 4) === dz.slice(0, 4);
 }
+// Último estado del Excel: ¿la operación ya está hecha?
+// Recogida: "Pick up done" o ya en plataforma (Inbound/Outbound). Entrega: POD, entregada o ciclo cerrado.
+function isDoneOp(r){
+  const st = (r.status || "").toLowerCase();
+  if (!st) return false;
+  if (/end of life|pod available|delivered|delivery done|zugestellt/.test(st)) return true;
+  return r.kind === "R" && /pick ?up done|inbound|outbound/.test(st);
+}
 // "dd/mm/aaaa" -> fecha
 const dmy = t => { const m = String(t || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : new Date(NaN); };
 const isOld = t => { const d = dmy(t); return !isNaN(d) && (Date.now() - d) / 864e5 > 7; };
@@ -1171,7 +1209,10 @@ function loadTrip(trip){
   const rows = state.allRows.filter(r => r.trip === trip);
   const d = guessDepot(rows); if (d) $("#depot").value = d;
   state.excluded = rows.filter(r => atDepot(r.addr, r.zip));
-  state.rows = rows.filter(r => !atDepot(r.addr, r.zip));
+  const live = rows.filter(r => !atDepot(r.addr, r.zip));
+  state.doneOps = live.filter(isDoneOp);
+  state.allDone = !!live.length && state.doneOps.length === live.length;
+  state.rows = state.includeDone || state.allDone ? live : live.filter(r => !isDoneOp(r));
   state.stops = buildStops(state.rows);
   state.route = null;
   $("#tripLabel").textContent = trip ? "Viaje " + trip : "";
