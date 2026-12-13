@@ -188,7 +188,9 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
       <b>Enviar ruta al repartidor:</b>
       <button id="shWa">WhatsApp</button><button id="shMail">Email</button>
       <button id="shNative" hidden>Compartir…</button><button id="shCopy">Copiar enlace</button>
+      <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="shShort"> Enlace corto (is.gd)</label>
       <span class="status" id="shMsg"></span>
+      <div class="hint" id="shNote" hidden>El enlace corto se crea en is.gd: ese servicio guarda el enlace largo, que contiene la ruta (clientes, direcciones y teléfonos). Desmárcalo si no quieres que salga de tu equipo.</div>
     </div>
     <div class="stops" id="stops"></div>
   </section>
@@ -1078,34 +1080,85 @@ function routeText(d, url, short){
   return `${head}\n${short ? "" : "\n" + lines + "\n"}\nAbrir la ruta en el móvil:\n${url}`;
 }
 let share = null;
+// ---------- Enlace corto (is.gd / v.gd, sin clave; JSONP porque no envían CORS) ----------
+const shortCache = new Map();
+function jsonp(src, ms = 8000){
+  return new Promise((ok, ko) => {
+    const cb = "_sh" + Date.now() + Math.floor(Math.random() * 1e6), sc = document.createElement("script");
+    const end = () => { delete window[cb]; sc.remove(); clearTimeout(t); };
+    const t = setTimeout(() => { end(); ko(new Error("sin respuesta")); }, ms);
+    window[cb] = data => { end(); ok(data); };
+    sc.onerror = () => { end(); ko(new Error("no se pudo conectar")); };
+    sc.src = src + "&callback=" + cb; document.head.appendChild(sc);
+  });
+}
+async function shortenUrl(url){
+  if (shortCache.has(url)) return shortCache.get(url);
+  let err;
+  for (const host of ["https://is.gd", "https://v.gd"]){
+    try {
+      const r = await jsonp(`${host}/create.php?format=json&url=${encodeURIComponent(url)}`);
+      if (r && r.shorturl){ shortCache.set(url, r.shorturl); return r.shorturl; }
+      err = new Error(r?.errormessage || "respuesta no válida");
+    } catch (e) { err = e; }
+  }
+  throw err;
+}
+const shareUrl = () => share && (share.short || share.url);
+let shortTimer = null;
+function updateShortMsg(){
+  if (!share) return;
+  const on = $("#shShort").checked;
+  $("#shNote").hidden = !on;
+  if (!on) { $("#shMsg").textContent = `Enlace de ${share.url.length} caracteres (sin acortar).`; return; }
+  if (share.short) $("#shMsg").textContent = `Enlace corto (${share.short.length} caracteres): ${share.short}`;
+  else if (share.shortErr) $("#shMsg").textContent = `No se pudo acortar (${share.shortErr}); se enviará el enlace largo de ${share.url.length} caracteres.`;
+  else $("#shMsg").textContent = "Creando enlace corto…";
+}
+function requestShort(){
+  clearTimeout(shortTimer);
+  if (!share || !$("#shShort").checked) return updateShortMsg();
+  const cur = share;
+  if (shortCache.has(cur.url)) { cur.short = shortCache.get(cur.url); return updateShortMsg(); }
+  updateShortMsg();
+  // espera a que la ruta deje de cambiar (reordenar, editar) antes de pedirlo
+  shortTimer = setTimeout(async () => {
+    try { cur.short = await shortenUrl(cur.url); } catch (e) { cur.shortErr = e.message; }
+    if (share === cur) updateShortMsg();
+  }, 1200);
+}
+try { $("#shShort").checked = store.get("shortOff") !== "1"; } catch {}
+$("#shShort").addEventListener("change", e => { store.set("shortOff", e.target.checked ? "0" : "1"); requestShort(); });
+
 async function prepareShare(){
   try {
     const d = routePayload();
     const base = location.protocol.startsWith("http") ? location.origin + location.pathname : APP_URL;
     const url = base + "#r=" + await pack(d);
+    if (share && share.url === url) return;
     share = { d, url };
     $("#shNative").hidden = !navigator.share;
-    $("#shMsg").textContent = "";
+    requestShort();
   } catch (e) { share = null; $("#shMsg").textContent = "No se pudo preparar el enlace: " + e.message; }
 }
 $("#shWa").onclick = () => {
   if (!share) return;
-  let text = routeText(share.d, share.url, false);
-  if (text.length > 6000) text = routeText(share.d, share.url, true);
+  let text = routeText(share.d, shareUrl(), false);
+  if (text.length > 6000) text = routeText(share.d, shareUrl(), true);
   window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
 };
 $("#shMail").onclick = () => {
   if (!share) return;
   const subj = encodeURIComponent(`Ruta de reparto ${share.d.d}`);
-  let body = encodeURIComponent(routeText(share.d, share.url, false));
-  if (body.length > 1800) body = encodeURIComponent(routeText(share.d, share.url, true));
+  let body = encodeURIComponent(routeText(share.d, shareUrl(), false));
+  if (body.length > 1800) body = encodeURIComponent(routeText(share.d, shareUrl(), true));
   location.href = `mailto:?subject=${subj}&body=${body}`;
 };
-$("#shNative").onclick = () => share && navigator.share({ title: "Ruta de reparto " + share.d.d, text: routeText(share.d, "", true).replace(/\nAbrir.*$/s, ""), url: share.url }).catch(() => {});
+$("#shNative").onclick = () => share && navigator.share({ title: "Ruta de reparto " + share.d.d, text: routeText(share.d, "", true).replace(/\nAbrir.*$/s, ""), url: shareUrl() }).catch(() => {});
 $("#shCopy").onclick = async () => {
   if (!share) return;
-  try { await navigator.clipboard.writeText(share.url); $("#shMsg").textContent = "Enlace copiado."; }
-  catch { prompt("Copia este enlace:", share.url); }
+  try { await navigator.clipboard.writeText(shareUrl()); $("#shMsg").textContent = "Enlace copiado: " + shareUrl(); }
+  catch { prompt("Copia este enlace:", shareUrl()); }
 };
 
 // ---------- Modo repartidor (al abrir un enlace con #r=) ----------

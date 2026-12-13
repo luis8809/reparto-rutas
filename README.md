@@ -16,7 +16,9 @@ App web (un solo `index.html`, sin servidor ni claves) para planificar la ruta d
 - Las órdenes con la misma calle y número en el mismo CP se agrupan en una sola parada, aunque estén escritas de otra forma («C. FUNDICIONES» / «CALLE FUNDICIONES, S/N»).
 
 ## Enviar la ruta al repartidor
-Tras calcular la ruta, «Enviar ruta al repartidor» (WhatsApp, email, Compartir o Copiar enlace) genera un enlace con la ruta comprimida tras `#r=`. El repartidor lo abre en el móvil y ve solo su ruta: orden, horas, mapa, «Ir a la siguiente parada», Navegar por parada y marcas de «hecho» (guardadas en su móvil). La ruta no se guarda en ningún servidor: va dentro del enlace.
+Tras calcular la ruta, «Enviar ruta al repartidor» (WhatsApp, email, Compartir o Copiar enlace) genera un enlace con la ruta comprimida tras `#r=`. El repartidor lo abre en el móvil y ve solo su ruta: orden, horas, mapa, «Ir a la siguiente parada», Navegar por parada y marcas de «hecho» (guardadas en su móvil). La ruta va dentro del enlace (unos 2.000–2.500 caracteres para 17 paradas).
+
+**Enlace corto** (casilla marcada por defecto): la app lo acorta con [is.gd](https://is.gd), o con v.gd si is.gd falla, y envía algo como `https://is.gd/Ab12Cd` (unos 20 caracteres). Si los dos fallan, se envía el enlace largo y se avisa. Al acortar, is.gd guarda el enlace largo y, con él, la ruta (clientes, direcciones y teléfonos). Si no se quiere, basta con desmarcar la casilla.
 
 ## Teléfonos y llamadas
 - Se leen del Excel (columnas de teléfono o números en las instrucciones), del Excel de paradas (columna «Teléfono») y del albarán (campo TEL: junto a la dirección).
@@ -38,4 +40,4 @@ En «Opciones avanzadas» se puede guardar una clave de la API de Google Places.
 - Los datos y correcciones viven solo en el navegador de cada usuario.
 
 ## Privacidad
-Los Excel se procesan en el navegador y no se suben a ningún sitio. `.gitignore` impide versionar `.xlsx`/`.csv`.
+Los Excel se procesan en el navegador y no se suben a ningún sitio. La única excepción es el enlace corto de la ruta enviada (ver arriba), que se puede desactivar. `.gitignore` impide versionar `.xlsx`/`.csv`.
