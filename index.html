@@ -58,6 +58,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .num{font-weight:700;font-size:18px;min-width:28px;text-align:center;grid-row:span 3}
 .title{font-weight:600}
 .meta{font-size:13px;color:var(--muted)}
+.stop>.meta,.stop>.fix{grid-column:2/3}
 .right{text-align:right;grid-row:span 3;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 .eta{font-weight:700;font-size:16px;white-space:nowrap}
 .right label{white-space:nowrap}
@@ -774,7 +775,7 @@ function render(){
       ${state.allDone ? "" : `<button id="toggleDone" type="button">${hidden ? "Incluirlas" : "Quitarlas"}</button>`}</span></div>`;
   }
   const prio = state.stops.filter(s => s.prio).length;
-  if (prio) k += `<div class="kpi"><b>${prio}</b><span>con prioridad (PRIO)</span></div>`;
+  if (prio) k += `<div class="kpi"><b>${prio}</b><span>EURAPID (SLA = PRIO)</span></div>`;
   const old = state.stops.filter(s => isOld(s.etd)).length;
   if (old) k += `<div class="kpi bad"><b>${old}</b><span>con fecha prevista de hace más de 7 días: ¿siguen pendientes?</span></div>`;
   if (sch){
@@ -816,7 +817,7 @@ function render(){
     const hasKey = !!store.get("gkey");
     return `<div class="stop ${s.kind}${isDone ? " done" : ""}">
       <div class="num">${sch ? i + 1 : "–"}</div>
-      <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span><span class="title">${esc(s.names)}</span>${s.prio ? ` <span class="tag" style="background:#b91c1c;color:#fff">PRIO</span>` : ""}${s.doneSt ? ` <span class="alert">ya hecha: ${esc(s.doneSt)}</span>` : ""}</div>
+      <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span>${s.prio ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(s.names)}</span>${s.doneSt ? ` <span class="alert">ya hecha: ${esc(s.doneSt)}</span>` : ""}</div>
       <div class="right">
         ${r ? `<span class="eta">${fmtMin(r.arrive)}</span>` : ""}
         ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a>` : ""}
@@ -828,7 +829,6 @@ function render(){
       <div class="meta">Tel. <input class="tel" data-tel="${s.id}" value="${esc(fmtPhone(s.phone))}" placeholder="sin teléfono" inputmode="tel">
         ${!s.phone ? (hasKey ? `<button data-gtel="${s.id}">Buscar teléfono en Google</button>`
           : `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent([bizName(s.names), s.extra, s.zip, "teléfono"].filter(Boolean).join(" "))}">Buscar teléfono</a>`) : ""}</div>
-      ${s.party || s.etd ? `<div class="meta">${esc(s.party)}${s.party && s.etd ? " · " : ""}${s.etd ? `<span class="${isOld(s.etd) ? "alert" : ""}">prevista ${esc(s.etd)}</span>` : ""}</div>` : ""}
       <div class="meta">${esc(s.qty)} · ${kg}${win ? " · " + win : ""}${r ? ` · carga tras parada ${fmtKg(r.load)}` : ""}${s.tailLift ? " · <b>necesita trampilla</b>" : ""}</div>
       ${r && (r.late || r.wait > 0) ? `<div class="alert" style="grid-column:2/3">${r.late ? "Llega fuera de la ventana horaria" : `Espera ${Math.round(r.wait)} min a que abra`}</div>` : ""}
       ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}
@@ -1069,12 +1069,12 @@ function routePayload(){
       n: s.names, k: s.kind, a: s.addr, z: s.zip, x: s.extra || "", la: r5(s.geo.lat), lo: r5(s.geo.lon),
       nv: reliable(s.geo) ? "" : navDest(s), eta: Math.round(x.arrive), ph: s.phone || "",
       w: s.window ? fmtMin(s.window.from) + "–" + fmtMin(s.window.to) : "", b: s.qty, e: Math.round(s.kgE), r: Math.round(s.kgR),
-      no: s.notes, pa: s.party || "", tl: s.tailLift ? 1 : 0, ref: s.items.map(i => i.ref).filter(Boolean).join(" ") }; }),
+      no: s.notes, pr: s.prio ? 1 : 0, tl: s.tailLift ? 1 : 0, ref: s.items.map(i => i.ref).filter(Boolean).join(" ") }; }),
   };
 }
 function routeText(d, url, short){
   const head = `Ruta de reparto ${d.d}${d.t ? " · viaje " + d.t : ""} · ${d.p.length} paradas · salida ${d.s}`;
-  const lines = d.p.map((p, i) => `${i + 1}. ${fmtMin(p.eta)} ${KIND_TXT[p.k]} ${p.n} – ${p.a}, ${p.z}`).join("\n");
+  const lines = d.p.map((p, i) => `${i + 1}. ${fmtMin(p.eta)} ${KIND_TXT[p.k]}${p.pr ? " EURAPID" : ""} ${p.n} – ${p.a}, ${p.z}`).join("\n");
   return `${head}\n${short ? "" : "\n" + lines + "\n"}\nAbrir la ruta en el móvil:\n${url}`;
 }
 let share = null;
@@ -1146,7 +1146,7 @@ function renderDriver(){
   $("#dstops").innerHTML = order.map((s, i) => { const p = s.p, isDone = done[s.key]; return `
     <div class="stop ${s.kind}${isDone ? " done" : ""}">
       <div class="num">${i + 1}</div>
-      <div><span class="tag ${s.kind}">${KIND_TXT[s.kind]}</span><span class="title">${esc(p.n)}</span></div>
+      <div><span class="tag ${s.kind}">${KIND_TXT[s.kind]}</span>${p.pr ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(p.n)}</span></div>
       <div class="right">
         <span class="eta">${fmtMin(p.eta)}</span>
         <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(driverDest(s))}">Navegar</a>
@@ -1154,7 +1154,6 @@ function renderDriver(){
         <label style="flex-direction:row;align-items:center"><input type="checkbox" data-ddone="${s.key}" ${isDone ? "checked" : ""}> hecho</label>
       </div>
       <div class="meta">${esc(p.a)} · ${esc(p.z)}${p.x ? " · " + esc(p.x) : ""}</div>
-      ${p.pa ? `<div class="meta">${esc(p.pa)}</div>` : ""}
       <div class="meta">${esc(p.b)}${p.e ? ` · entrega ${fmtKg(p.e)}` : ""}${p.r ? ` · recoge ${fmtKg(p.r)}` : ""}${p.w ? " · Ventana " + esc(p.w) : ""}${p.tl ? " · <b>necesita trampilla</b>" : ""}</div>
       ${p.no || p.ref ? `<div class="notes">${esc([p.no, p.ref && "Ref: " + p.ref].filter(Boolean).join("\n"))}</div>` : ""}
     </div>`; }).join("");
