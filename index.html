@@ -41,7 +41,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute
 input,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
 input[type=file]{padding:6px}
 button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:6px;padding:7px 12px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.primary,.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 button:disabled{opacity:.5;cursor:not-allowed}
 .grow{flex:1 1 220px}
 #map{height:420px;border-radius:8px;border:1px solid var(--line)}
@@ -221,7 +221,11 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
     <div id="dmapSlot"></div>
     <div class="links" id="dlinks"></div>
     <div class="stops" id="dstops"></div>
-    <details id="daddBox" style="margin-top:12px"><summary><b>+ Añadir parada</b></summary>
+    <details id="daddBox" style="margin-top:12px"><summary><b>+ Añadir parada</b> (foto del albarán o a mano)</summary>
+      <div class="row" style="margin-top:8px">
+        <label class="btn primary big" style="flex-direction:row">📷 Hacer foto del albarán<input type="file" id="dphoto" accept="image/*" capture="environment" hidden></label>
+        <label class="btn big" style="flex-direction:row">Elegir foto o PDF<input type="file" id="dpick" accept="image/*,application/pdf" hidden></label>
+      </div>
       <form id="dadd" class="row" style="margin-top:8px">
         <label>Tipo <select name="k"><option value="E">Entrega</option><option value="R">Recogida</option></select></label>
         <label class="grow">Empresa / cliente <input name="n" required></label>
@@ -229,6 +233,9 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
         <label>CP <input name="z" required inputmode="numeric" pattern="\d{5}" maxlength="5" style="width:6em"></label>
         <label class="grow">Población <input name="t"></label>
         <label>Teléfono <input name="ph" inputmode="tel" style="width:9em"></label>
+        <label>Bultos <input name="b" style="width:6em"></label>
+        <label>Kg <input name="kg" type="number" min="0" style="width:6em"></label>
+        <input type="hidden" name="ref">
         <label class="grow">Notas <input name="no"></label>
         <button class="primary" type="submit">Añadir a mi ruta</button>
       </form>
@@ -1292,6 +1299,35 @@ function driverSaveOrder(){
   else { try { localStorage.removeItem("dord:" + d.id); } catch {} }
 }
 const dmsg = t => { $("#dmsg").textContent = t; };
+// Foto o PDF del albarán en el móvil: se lee en el propio teléfono y rellena el formulario para revisarlo
+async function driverReadDoc(file){
+  const F = $("#dadd"), set = (n, v) => { if (v != null && v !== "") F.elements[n].value = v; };
+  $("#dphoto").disabled = $("#dpick").disabled = true;
+  try {
+    let words;
+    if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)){
+      dmsg("Leyendo el PDF…");
+      words = await pdfWords(file);
+      if (words.length < 20){ dmsg("PDF escaneado: reconociendo texto…"); words = await ocrWordsFromPdf(file); }
+    } else {
+      dmsg("Reconociendo el texto de la foto… (la primera vez tarda más: descarga el idioma)");
+      words = await ocrWords(file, p => dmsg(`Reconociendo el texto de la foto… ${Math.round(p * 100)}%`));
+    }
+    const x = parseDoc(words, file.name || "foto");
+    F.reset();
+    set("k", x.kind); set("n", x.name); set("a", x.street); set("z", x.zip); set("t", x.town);
+    set("ph", x.phone ? fmtPhone(findPhone(x.phone)) : ""); set("b", x.qty); set("kg", x.kg || ""); set("ref", x.ref || x.wb);
+    set("no", x.wb || x.ref ? "Albarán " + (x.wb || x.ref) : "");
+    const dup = (x.ref || x.wb) && state.driver.stops.find(s => [x.ref, x.wb].filter(Boolean).some(r => (s.p.ref || "").includes(r)));
+    const miss = [!x.name && "empresa", !x.street && "dirección", !/^\d{5}$/.test(x.zip || "") && "CP"].filter(Boolean);
+    dmsg((dup ? `Atención: ${x.ref || x.wb} ya está en tu ruta (${dup.names}). ` : "")
+      + (miss.length ? `No he podido leer: ${miss.join(", ")}. Complétalo a mano. ` : "")
+      + "Revisa los datos y pulsa «Añadir a mi ruta».");
+    F.elements[miss.includes("empresa") ? "n" : miss.includes("dirección") ? "a" : miss.includes("CP") ? "z" : "n"].focus();
+  } catch (e) { dmsg("No se ha podido leer el albarán: " + e.message + ". Rellénalo a mano."); }
+  finally { $("#dphoto").disabled = $("#dpick").disabled = false; $("#dphoto").value = $("#dpick").value = ""; }
+}
+["#dphoto", "#dpick"].forEach(id => $(id).addEventListener("change", e => e.target.files[0] && driverReadDoc(e.target.files[0])));
 $("#dreopt").onclick = () => {
   const btn = $("#dreopt");
   if (!navigator.geolocation) return dnav("Este navegador no permite obtener la posición.");
@@ -1327,8 +1363,9 @@ $("#dadd").addEventListener("submit", async e => {
     const g = await geocode(q, zip, f.n);
     if (!g?.lat) throw new Error("no encontrada");
     const p = { n: f.n.trim().toUpperCase(), k: f.k, a: street.toUpperCase(), z: zip, x: town.toUpperCase(), la: g.lat, lo: g.lon,
-      nv: reliable(g) ? "" : [street, zip, town].filter(Boolean).join(", "), eta: 0, ph: findPhone(f.ph) || "", w: "", b: "", e: 0, r: 0,
-      no: ["Añadida por el repartidor", f.no.trim()].filter(Boolean).join(": "), tl: 0, ref: "", pr: 0, uid: "n" + Date.now().toString(36) };
+      nv: reliable(g) ? "" : [street, zip, town].filter(Boolean).join(", "), eta: 0, ph: findPhone(f.ph) || "", w: "", b: f.b.trim(),
+      e: f.k === "E" ? +f.kg || 0 : 0, r: f.k === "R" ? +f.kg || 0 : 0,
+      no: ["Añadida por el repartidor", f.no.trim()].filter(Boolean).join(": "), tl: 0, ref: f.ref || "", pr: 0, uid: "n" + Date.now().toString(36) };
     const s = driverStop(p, d.stops.length); d.stops.push(s);
     const { pend } = dstate(), o = state.route.order;
     const next = o.findIndex(pend);
