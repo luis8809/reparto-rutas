@@ -15,6 +15,11 @@ App web (un solo `index.html`, sin servidor ni claves) para planificar la ruta d
 - Las órdenes con `sla = PRIO` llevan la etiqueta PRIO.
 - Las órdenes con la misma calle y número en el mismo CP se agrupan en una sola parada, aunque estén escritas de otra forma («C. FUNDICIONES» / «CALLE FUNDICIONES, S/N»).
 
+## En el móvil del repartidor
+- **Waze:** junto a «Navegar» en cada parada, y junto a «Ir a la siguiente parada». Si la dirección es fiable usa coordenadas; si no, el texto de la dirección.
+- **Reoptimizar desde aquí:** pide la ubicación del móvil y vuelve a ordenar solo las paradas pendientes, desde donde está y con vuelta al almacén. Las ya resueltas quedan arriba. Las horas y los km se calculan desde ese momento, y en el mapa sale un punto morado donde estaba. Mover una parada a mano o «Volver al orden de la oficina» deshace este cálculo.
+- **No realizada:** desplegable con el motivo (Ausente, Cerrado, Rechaza la mercancía, Dirección incorrecta, No da tiempo u Otro, con texto libre). Guarda la hora, cuenta como resuelta para «la siguiente» y se puede deshacer. «Hecho» también guarda la hora.
+
 ## Añadir paradas con la ruta ya hecha
 - **Oficina:** con «+ Añadir parada a mano», o con un albarán en PDF o foto. Si la ruta ya está calculada, se conserva el orden (también el que hayas cambiado a mano) y la parada nueva entra en el hueco que menos km añade. En modo «entregas primero» respeta las dos fases. Sale marcada como NUEVA. «Calcular ruta» vuelve a optimizar todo. Después hay que **reenviar el enlace** al repartidor.
 - **Repartidor (móvil):** con «+ Añadir parada», debajo de la lista. Se localiza la dirección y la parada entra entre las pendientes, en el hueco más corto. Queda guardada en su móvil, con la etiqueta AÑADIDA y un botón «Quitar». La oficina no se entera.

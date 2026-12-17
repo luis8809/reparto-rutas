@@ -72,6 +72,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .stop>*{min-width:0;overflow-wrap:anywhere}
 select{max-width:100%}
 .move{display:flex;gap:4px}
+.btn.waze{border-color:#33ccff;color:#0b7fa8;font-weight:600}
+.stop.fail{opacity:.75;border-left-color:#dc2626 !important}
+.failmsg{grid-column:2/-1;color:#b91c1c;font-weight:600;font-size:13px}
 .move button{padding:4px 9px}
 .alert{color:var(--bad);font-weight:600;font-size:13px}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
@@ -212,7 +215,9 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
 
   <section id="driverSec" hidden>
     <div class="kpis" id="dkpis"></div>
-    <div class="dnav"><button class="primary big" id="dnext">Ir a la siguiente parada</button><span class="status" id="dprog"></span></div>
+    <div class="dnav"><button class="primary big" id="dnext">Ir a la siguiente parada</button><a class="btn waze big" id="dwaze" target="_blank" rel="noopener">Waze</a>
+      <button class="big" id="dreopt" type="button">Reoptimizar desde aquí</button><span class="status" id="dprog"></span></div>
+    <div class="status" id="dnavmsg"></div>
     <div id="dmapSlot"></div>
     <div class="links" id="dlinks"></div>
     <div class="stops" id="dstops"></div>
@@ -688,6 +693,9 @@ function schedule(){
 const ll = p => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
 // Destino para Google Maps: coordenadas si la posición es fiable; si no, el texto (Google geocodifica mejor)
 const navDest = s => reliable(s.geo) ? ll(s.geo) : `${s.query}, ${s.zip}, España`;
+// Waze: coordenadas si son fiables, si no la dirección en texto
+const wazeFor = dest => /^-?\d+\.\d+,-?\d+\.\d+$/.test(dest)
+  ? `https://waze.com/ul?ll=${dest}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(dest)}&navigate=yes`;
 function gmapsLinks(points){
   // Google Maps admite un número limitado de paradas intermedias por enlace: se trocea en tramos de 9.
   const out = [];
@@ -759,6 +767,11 @@ function drawMap(order){
     L.marker([state.depot.geo.lat, state.depot.geo.lon], { icon: L.divIcon({ className: "", html: '<div class="pin depot">A</div>', iconSize: [26,26] }) })
       .bindPopup("Almacén: " + esc(state.depot.query)).addTo(layer);
     bounds.push([state.depot.geo.lat, state.depot.geo.lon]);
+  }
+  if (state.driver?.from){   // posición desde la que el repartidor reoptimizó
+    L.circleMarker([state.driver.from.la, state.driver.from.lo], { radius: 9, color: "#fff", weight: 3, fillColor: "#7c3aed", fillOpacity: 1 })
+      .bindPopup("Tu posición al reoptimizar (" + fmtMin(state.driver.from.t) + ")").addTo(layer);
+    bounds.push([state.driver.from.la, state.driver.from.lo]);
   }
   order.forEach((s, i) => {
     if (!s.geo?.lat) return;
@@ -850,7 +863,7 @@ function render(){
       <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span>${s.prio ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(s.names)}</span>${s.isNew ? ` <span class="tag" style="background:#7c3aed;color:#fff">NUEVA</span>` : ""}${s.doneSt ? ` <span class="alert">ya hecha: ${esc(s.doneSt)}</span>` : ""}</div>
       <div class="right">
         ${r ? `<span class="eta">${fmtMin(r.arrive)}</span>` : ""}
-        ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a>` : ""}
+        ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a><a class="btn waze" target="_blank" rel="noopener" href="${esc(wazeFor(navDest(s)))}">Waze</a>` : ""}
         ${s.phone ? `<a class="btn call" href="tel:+34${s.phone}">Llamar</a>` : ""}
         ${sch ? `<span class="move"><button data-mv="-1" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Subir">↑</button><button data-mv="1" data-i="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Bajar">↓</button></span>` : ""}
         ${sch ? `<label style="flex-direction:row;align-items:center"><input type="checkbox" data-done="${esc(s.key)}" ${isDone ? "checked" : ""}> hecho</label>` : ""}
@@ -1251,16 +1264,27 @@ async function enterDriver(code){
   // paradas añadidas por el repartidor en este móvil
   (store.get("dextra:" + d.id) || []).forEach(p => stops.push(driverStop(p, stops.length)));
   d.stops = stops; d.km0 = d.km; d.end0 = d.end;
+  const fr = store.get("dfrom:" + d.id);
+  d.from = fr && Number.isFinite(fr.la) && Number.isFinite(fr.n) && fr.n <= stops.length ? fr : null;
   // orden cambiado por el repartidor en este móvil
   const saved = store.get("dord:" + d.id);
   const order = Array.isArray(saved) && saved.length === stops.length && new Set(saved).size === stops.length && saved.every(i => stops[i]) ? saved.map(i => stops[i]) : stops;
   state.route = { order: order.slice(), approx: true };
   driverRefresh();
 }
-const driverReordered = () => state.driver.stops.length > state.driver.p.length || state.route.order.some((s, i) => s.id !== i);
+const driverReordered = () => !!state.driver.from || state.driver.stops.length > state.driver.p.length || state.route.order.some((s, i) => s.id !== i);
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+// hechas: { clave: "HH:MM" } · no realizadas: { clave: { r: motivo, t: "HH:MM" } }
+function dstate(){
+  const d = state.driver, done = store.get(d.id) || {}, fail = store.get("dfail:" + d.id) || {};
+  return { done, fail, pend: s => !done[s.key] && !fail[s.key] };
+}
+const FAIL_REASONS = ["Ausente", "Cerrado", "Rechaza la mercancía", "Dirección incorrecta", "No da tiempo", "Otro…"];
+const dnav = t => { $("#dnavmsg").textContent = t; };
 function driverStop(p, i){
   return { id: i, key: p.uid || "n" + i, p, eta0: p.eta, added: true, names: p.n, kind: p.k, addr: p.a, zip: p.z, query: p.nv, geo: { lat: p.la, lon: p.lo, level: p.nv ? "cp" : "ok" } };
 }
+function driverClearFrom(){ state.driver.from = null; try { localStorage.removeItem("dfrom:" + state.driver.id); } catch {} }
 function driverSaveOrder(){
   const d = state.driver;
   store.set("dextra:" + d.id, d.stops.filter(s => s.added).map(s => s.p));
@@ -1268,6 +1292,30 @@ function driverSaveOrder(){
   else { try { localStorage.removeItem("dord:" + d.id); } catch {} }
 }
 const dmsg = t => { $("#dmsg").textContent = t; };
+$("#dreopt").onclick = () => {
+  const btn = $("#dreopt");
+  if (!navigator.geolocation) return dnav("Este navegador no permite obtener la posición.");
+  btn.disabled = true; dnav("Obteniendo tu posición…");
+  navigator.geolocation.getCurrentPosition(async pos => {
+    try {
+      const here = { lat: pos.coords.latitude, lon: pos.coords.longitude }, d = state.driver, o = state.route.order, { pend } = dstate();
+      const resolved = o.filter(s => !pend(s)), pending = o.filter(pend);
+      if (!pending.length) return dnav("No quedan paradas pendientes.");
+      dnav("Calculando el mejor orden para lo que queda…");
+      const r = pending.length > 1 ? await solve(here, pending, state.depot.geo) : { order: pending, approx: false };
+      state.route.order = [...resolved, ...r.order];
+      d.from = { la: here.lat, lo: here.lon, t: nowMin(), n: resolved.length };
+      store.set("dfrom:" + d.id, d.from); driverSaveOrder();
+      dnav(`Reordenadas ${pending.length} paradas pendientes desde tu posición (${fmtMin(d.from.t)}, precisión ±${Math.round(pos.coords.accuracy)} m)${r.approx ? ". Orden aproximado: el servidor de rutas no responde" : ""}.`);
+      await driverRefresh();
+    } catch (err) { dnav("No se ha podido reoptimizar: " + err.message); }
+    finally { btn.disabled = false; }
+  }, err => {
+    btn.disabled = false;
+    dnav(err.code === 1 ? "Sin permiso de ubicación: actívalo para esta web en los ajustes del navegador y vuelve a intentarlo."
+                        : "No se ha podido obtener la posición (" + err.message + "). Prueba en el exterior o con el GPS activado.");
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+};
 $("#dadd").addEventListener("submit", async e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target).entries()), d = state.driver;
@@ -1282,8 +1330,8 @@ $("#dadd").addEventListener("submit", async e => {
       nv: reliable(g) ? "" : [street, zip, town].filter(Boolean).join(", "), eta: 0, ph: findPhone(f.ph) || "", w: "", b: "", e: 0, r: 0,
       no: ["Añadida por el repartidor", f.no.trim()].filter(Boolean).join(": "), tl: 0, ref: "", pr: 0, uid: "n" + Date.now().toString(36) };
     const s = driverStop(p, d.stops.length); d.stops.push(s);
-    const done = store.get(d.id) || {}, o = state.route.order;
-    const next = o.findIndex(x => !done[x.key]);
+    const { pend } = dstate(), o = state.route.order;
+    const next = o.findIndex(pend);
     o.splice(cheapestPos(o, s, state.depot.geo, next < 0 ? o.length : next), 0, s);
     driverSaveOrder(); e.target.reset();     dmsg(`Añadida en la posición ${o.indexOf(s) + 1}${reliable(g) ? "" : " (dirección aproximada: revisa al llegar)"}.`);
     driverRefresh();
@@ -1295,19 +1343,23 @@ const hm = t => { const m = String(t || "").match(/(\d{1,2})[:.](\d{2})/); retur
 function driverTimes(legs){
   const d = state.driver, order = state.route.order;
   if (!driverReordered()){ order.forEach(s => s.p.eta = s.eta0); d.km = d.km0; d.end = d.end0; return; }
-  const sv = d.sv ?? 10; let t = hm(d.s) ?? 420;
+  const n = d.from ? d.from.n : 0;
+  const sv = d.sv ?? 10; let t = d.from ? d.from.t : hm(d.s) ?? 420;
   order.forEach((s, i) => {
-    t += legs[i].duration / 60;
+    if (i < n) return;   // ya resueltas antes de reoptimizar: conservan su hora
+    t += legs[i - n].duration / 60;
     const w = (s.p.w || "").split("–").map(hm); if (w[0] != null && t < w[0]) t = w[0];
     s.p.eta = Math.round(t); t += sv;
   });
-  d.end = Math.round(t + legs[order.length].duration / 60);
+  d.end = Math.round(t + legs[order.length - n].duration / 60);
   d.km = Math.round(legs.reduce((a, l) => a + l.distance, 0) / 1000);
 }
 let driverSeq = 0;
 async function driverRefresh(){
-  const order = state.route.order, seq = ++driverSeq;
-  const pts = [state.depot.geo, ...order.map(s => s.geo), state.depot.geo];
+  const order = state.route.order, seq = ++driverSeq, from = state.driver.from;
+  if (from && from.n > order.length) from.n = order.length;
+  const pts = from ? [{ lat: from.la, lon: from.lo }, ...order.slice(from.n).map(s => s.geo), state.depot.geo]
+                   : [state.depot.geo, ...order.map(s => s.geo), state.depot.geo];
   const est = localLegs(pts);
   state.route.geometry = est.geometry; state.route.approx = true;
   driverTimes(est.legs); renderDriver();
@@ -1322,38 +1374,46 @@ async function driverRefresh(){
 function driverMove(i, j){
   const o = state.route.order; if (j < 0 || j >= o.length) return;
   const [x] = o.splice(i, 1); o.splice(j, 0, x);
+  driverClearFrom();
   driverSaveOrder();
   driverRefresh();
 }
 function renderDriver(){
-  const d = state.driver, order = state.route.order, done = store.get(d.id) || {};
-  const nDone = order.filter(s => done[s.key]).length, next = order.find(s => !done[s.key]);
+  const d = state.driver, order = state.route.order, { done, fail, pend } = dstate();
+  const nDone = order.filter(s => done[s.key]).length, nFail = order.filter(s => fail[s.key]).length, next = order.find(pend);
   $("#tripLabel").textContent = `Ruta del ${d.d}${d.t ? " · viaje " + d.t : ""}`;
   $("#dkpis").innerHTML = `
     <div class="kpi"><b>${nDone}/${order.length}</b><span>paradas hechas</span></div>
-    <div class="kpi"><b>${d.s}</b><span>salida del almacén</span></div>
+    ${nFail ? `<div class="kpi bad"><b>${nFail}</b><span>no realizadas</span></div>` : ""}
+    <div class="kpi"><b>${d.from ? fmtMin(d.from.t) : d.s}</b><span>${d.from ? "reoptimizada desde tu posición" : "salida del almacén"}</span></div>
     <div class="kpi"><b>${fmtMin(d.end)}</b><span>regreso previsto</span></div>
-    <div class="kpi"><b>${d.km} km</b><span>${d.ap ? "estimados" : "distancia total"}</span></div>`;
+    <div class="kpi"><b>${d.km} km</b><span>${d.from ? "quedan (estimados)" : d.ap || driverReordered() ? "estimados" : "distancia total"}</span></div>`;
   $("#dprog").innerHTML = (next ? `Siguiente: ${order.indexOf(next) + 1}. ${esc(next.names)}` : "Ruta completada.")
     + (driverReordered() ? ` · <b>orden cambiado por ti</b> (horas estimadas) <button type="button" id="dreset">Volver al orden de la oficina</button>` : "");
-  if ($("#dreset")) $("#dreset").onclick = () => { try { localStorage.removeItem("dord:" + d.id); } catch {} const o = d.stops.filter(s => !s.added); d.stops.filter(s => s.added).forEach(s => o.splice(cheapestPos(o, s, state.depot.geo), 0, s)); state.route.order = o; driverSaveOrder(); driverRefresh(); };
+  if ($("#dreset")) $("#dreset").onclick = () => { try { localStorage.removeItem("dord:" + d.id); } catch {} driverClearFrom(); const o = d.stops.filter(s => !s.added); d.stops.filter(s => s.added).forEach(s => o.splice(cheapestPos(o, s, state.depot.geo), 0, s)); state.route.order = o; driverSaveOrder(); driverRefresh(); };
   $("#dnext").disabled = !next;
+  $("#dwaze").hidden = !next; if (next) $("#dwaze").href = wazeFor(driverDest(next));
+  $("#dreopt").disabled = !next;
   $("#dnext").onclick = () => next && window.open("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(driverDest(next)), "_blank", "noopener");
-  const links = gmapsLinks([ll(state.depot.geo), ...order.map(driverDest), ll(state.depot.geo)]);
+  // Google Maps con lo que queda: desde tu posición reoptimizada (o el almacén) por las pendientes y vuelta
+  const links = gmapsLinks([d.from ? `${d.from.la.toFixed(6)},${d.from.lo.toFixed(6)}` : ll(state.depot.geo), ...order.filter(pend).map(driverDest), ll(state.depot.geo)]);
   $("#dlinks").innerHTML = links.map((l, i) => `<a class="btn" target="_blank" rel="noopener" href="${esc(l.url)}">Ruta en Google Maps${links.length > 1 ? ` (tramo ${i + 1})` : ""}</a>`).join("");
-  $("#dstops").innerHTML = order.map((s, i) => { const p = s.p, isDone = done[s.key]; return `
-    <div class="stop ${s.kind}${isDone ? " done" : ""}">
+  $("#dstops").innerHTML = order.map((s, i) => { const p = s.p, isDone = done[s.key], isFail = fail[s.key]; return `
+    <div class="stop ${s.kind}${isDone ? " done" : ""}${isFail ? " fail" : ""}">
       <div class="num">${i + 1}</div>
       <div><span class="tag ${s.kind}">${KIND_TXT[s.kind]}</span>${p.pr ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(p.n)}</span>${s.added ? ` <span class="tag" style="background:#7c3aed;color:#fff">AÑADIDA</span>` : ""}</div>
       <div class="right">
         <span class="eta">${fmtMin(p.eta)}</span>
         <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(driverDest(s))}">Navegar</a>
+        <a class="btn waze" target="_blank" rel="noopener" href="${esc(wazeFor(driverDest(s)))}">Waze</a>
         ${p.ph ? `<a class="btn call" href="tel:+34${esc(p.ph)}">Llamar</a>` : ""}
         <span class="move"><button data-dmv="-1" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Subir">↑</button><button data-dmv="1" data-i="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Bajar">↓</button></span>
-        ${!isDone && next && s !== next ? `<button data-dnow="${i}" type="button">Hacer ahora</button>` : ""}
+        ${!isDone && !isFail && next && s !== next ? `<button data-dnow="${i}" type="button">Hacer ahora</button>` : ""}
         ${s.added ? `<button data-ddel="${i}" type="button">Quitar</button>` : ""}
-        <label style="flex-direction:row;align-items:center"><input type="checkbox" data-ddone="${s.key}" ${isDone ? "checked" : ""}> hecho</label>
+        <label style="flex-direction:row;align-items:center"><input type="checkbox" data-ddone="${s.key}" ${isDone ? "checked" : ""}> hecho${typeof isDone === "string" ? " " + esc(isDone) : ""}</label>
+        ${!isDone && !isFail ? `<select data-dfail="${s.key}" aria-label="No realizada"><option value="">No realizada…</option>${FAIL_REASONS.map(r => `<option>${r}</option>`).join("")}</select>` : ""}
       </div>
+      ${isFail ? `<div class="failmsg">NO REALIZADA: ${esc(isFail.r)} · ${esc(isFail.t)} <button type="button" data-dunfail="${s.key}">Deshacer</button></div>` : ""}
       <div class="meta">${esc(p.a)} · ${esc(p.z)}${p.x ? " · " + esc(p.x) : ""}</div>
       <div class="meta">${esc(p.b)}${p.e ? ` · entrega ${fmtKg(p.e)}` : ""}${p.r ? ` · recoge ${fmtKg(p.r)}` : ""}${p.w ? " · Ventana " + esc(p.w) : ""}${p.tl ? " · <b>necesita trampilla</b>" : ""}</div>
       ${p.no || p.ref ? `<div class="notes">${esc([p.no, p.ref && "Ref: " + p.ref].filter(Boolean).join("\n"))}</div>` : ""}
@@ -1362,23 +1422,32 @@ function renderDriver(){
 }
 $("#dstops").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.dunfail !== undefined){ const { fail } = dstate(); delete fail[b.dataset.dunfail]; store.set("dfail:" + state.driver.id, fail); return renderDriver(); }
   if (b.dataset.dmv) driverMove(+b.dataset.i, +b.dataset.i + +b.dataset.dmv);
   else if (b.dataset.ddel !== undefined){
     const o = state.route.order, s = o[+b.dataset.ddel];
     if (!s?.added || !confirm(`¿Quitar ${s.names} de la ruta?`)) return;
-    o.splice(o.indexOf(s), 1); state.driver.stops.splice(state.driver.stops.indexOf(s), 1);
+    const at = o.indexOf(s), fr = state.driver.from; if (fr && at < fr.n){ fr.n--; store.set("dfrom:" + state.driver.id, fr); }
+    o.splice(at, 1); state.driver.stops.splice(state.driver.stops.indexOf(s), 1);
     state.driver.stops.forEach((x, i) => { x.id = i; });
     driverSaveOrder(); driverRefresh();
   }
   else if (b.dataset.dnow !== undefined){   // la pone justo antes de la siguiente pendiente
-    const o = state.route.order, done = store.get(state.driver.id) || {}, i = +b.dataset.dnow;
-    driverMove(i, o.findIndex(s => !done[s.key]));
+    const o = state.route.order, { pend } = dstate(), i = +b.dataset.dnow;
+    driverMove(i, o.findIndex(pend));
   }
 });
 $("#dstops").addEventListener("change", e => {
-  const k = e.target.dataset.ddone; if (k === undefined) return;
-  const d = state.driver, done = store.get(d.id) || {};
-  done[k] = e.target.checked; store.set(d.id, done); renderDriver();
+  const d = state.driver, { done, fail } = dstate();
+  if (e.target.dataset.ddone !== undefined){
+    const k = e.target.dataset.ddone;
+    if (e.target.checked){ done[k] = fmtMin(nowMin()); delete fail[k]; } else delete done[k];
+  } else if (e.target.dataset.dfail !== undefined){
+    const k = e.target.dataset.dfail; let r = e.target.value; if (!r) return;
+    if (r === "Otro…"){ r = (prompt("Motivo:") || "").trim(); if (!r) return renderDriver(); }
+    fail[k] = { r, t: fmtMin(nowMin()) }; delete done[k];
+  } else return;
+  store.set(d.id, done); store.set("dfail:" + d.id, fail); renderDriver();
 });
 
 // ---------- Eventos ----------
