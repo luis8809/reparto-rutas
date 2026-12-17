@@ -15,6 +15,10 @@ App web (un solo `index.html`, sin servidor ni claves) para planificar la ruta d
 - Las órdenes con `sla = PRIO` llevan la etiqueta PRIO.
 - Las órdenes con la misma calle y número en el mismo CP se agrupan en una sola parada, aunque estén escritas de otra forma («C. FUNDICIONES» / «CALLE FUNDICIONES, S/N»).
 
+## Añadir paradas con la ruta ya hecha
+- **Oficina:** con «+ Añadir parada a mano», o con un albarán en PDF o foto. Si la ruta ya está calculada, se conserva el orden (también el que hayas cambiado a mano) y la parada nueva entra en el hueco que menos km añade. En modo «entregas primero» respeta las dos fases. Sale marcada como NUEVA. «Calcular ruta» vuelve a optimizar todo. Después hay que **reenviar el enlace** al repartidor.
+- **Repartidor (móvil):** con «+ Añadir parada», debajo de la lista. Se localiza la dirección y la parada entra entre las pendientes, en el hueco más corto. Queda guardada en su móvil, con la etiqueta AÑADIDA y un botón «Quitar». La oficina no se entera.
+
 ## Enviar la ruta al repartidor
 Tras calcular la ruta, «Enviar ruta al repartidor» (WhatsApp, email, Compartir o Copiar enlace) genera un enlace con la ruta comprimida tras `#r=`. El repartidor lo abre en el móvil y ve solo su ruta: orden, horas, mapa, «Ir a la siguiente parada», Navegar por parada y marcas de «hecho» (guardadas en su móvil). La ruta va dentro del enlace (unos 2.000–2.500 caracteres para 17 paradas).
 

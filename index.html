@@ -127,6 +127,21 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
         <select id="trip"></select>
       </label>
     </div>
+    <details id="manualBox" style="margin-top:10px"><summary><b>+ Añadir parada a mano</b> (también con la ruta ya calculada)</summary>
+      <form id="manual" class="row" style="margin-top:8px">
+        <label>Tipo <select name="k"><option value="E">Entrega</option><option value="R">Recogida</option></select></label>
+        <label class="grow">Empresa / cliente <input name="n" required></label>
+        <label class="grow">Dirección <input name="a" required placeholder="Calle y número"></label>
+        <label>CP <input name="z" required inputmode="numeric" pattern="\d{5}" maxlength="5" style="width:6em"></label>
+        <label class="grow">Población <input name="t"></label>
+        <label>Teléfono <input name="ph" inputmode="tel" style="width:9em"></label>
+        <label>Bultos <input name="b" placeholder="1 PAL" style="width:6em"></label>
+        <label>Kg <input name="kg" type="number" min="0" style="width:6em"></label>
+        <label>Ventana <input name="w" placeholder="9-14" style="width:6em"></label>
+        <label class="grow">Notas <input name="no"></label>
+        <button class="primary" type="submit">Añadir</button>
+      </form>
+    </details>
     <div class="row" style="margin-top:10px">
       <label class="grow">Almacén (salida y regreso)
         <input id="depot" value="C/ RUMANIA 2-4, 28821">
@@ -201,6 +216,19 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
     <div id="dmapSlot"></div>
     <div class="links" id="dlinks"></div>
     <div class="stops" id="dstops"></div>
+    <details id="daddBox" style="margin-top:12px"><summary><b>+ Añadir parada</b></summary>
+      <form id="dadd" class="row" style="margin-top:8px">
+        <label>Tipo <select name="k"><option value="E">Entrega</option><option value="R">Recogida</option></select></label>
+        <label class="grow">Empresa / cliente <input name="n" required></label>
+        <label class="grow">Dirección <input name="a" required placeholder="Calle y número"></label>
+        <label>CP <input name="z" required inputmode="numeric" pattern="\d{5}" maxlength="5" style="width:6em"></label>
+        <label class="grow">Población <input name="t"></label>
+        <label>Teléfono <input name="ph" inputmode="tel" style="width:9em"></label>
+        <label class="grow">Notas <input name="no"></label>
+        <button class="primary" type="submit">Añadir a mi ruta</button>
+      </form>
+      <span class="status" id="dmsg"></span>
+    </details>
   </section>
 </main>
 
@@ -819,7 +847,7 @@ function render(){
     const hasKey = !!store.get("gkey");
     return `<div class="stop ${s.kind}${isDone ? " done" : ""}">
       <div class="num">${sch ? i + 1 : "–"}</div>
-      <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span>${s.prio ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(s.names)}</span>${s.doneSt ? ` <span class="alert">ya hecha: ${esc(s.doneSt)}</span>` : ""}</div>
+      <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span>${s.prio ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(s.names)}</span>${s.isNew ? ` <span class="tag" style="background:#7c3aed;color:#fff">NUEVA</span>` : ""}${s.doneSt ? ` <span class="alert">ya hecha: ${esc(s.doneSt)}</span>` : ""}</div>
       <div class="right">
         ${r ? `<span class="eta">${fmtMin(r.arrive)}</span>` : ""}
         ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a>` : ""}
@@ -1022,19 +1050,65 @@ function addDocs(idxs){
   }
   const keep = idxs.filter(i => bad.includes(state.pending[i].file));
   state.pending = state.pending.filter((d, i) => !idxs.includes(i) || keep.includes(i));
-  if (rows.length){
-    state.allRows.push(...rows); state.rows.push(...rows);
-    const prev = new Map(state.stops.map(s => [s.key, s.geo]));
-    state.stops = buildStops(state.rows);
-    state.stops.forEach(s => { if (prev.get(s.key)) s.geo = prev.get(s.key); });
-    state.route = null;
-    $("#optimize").disabled = $("#regeo").disabled = !state.stops.length;
-  }
-  renderReview(); render();
+  renderReview();
   const msg = [rows.length && `${rows.length} parada(s) añadida(s).`, dup.length && `Ya estaban en la lista: ${dup.join(", ")}.`, bad.length && `Falta dirección o CP en: ${bad.join(", ")}.`].filter(Boolean).join(" ");
-  setStatus(msg || "Nada que añadir.");
-  if (rows.length) geocodeAll(true);
+  if (rows.length) addRows(rows, msg); else { render(); setStatus(msg || "Nada que añadir."); }
 }
+// Inserción más barata: el hueco que menos km añade. En modo «entregas primero» respeta las fases.
+function cheapestPos(order, s, D, from = 0){
+  let lo = from, hi = order.length;
+  if ($("#mode").value === "split"){
+    const firstR = order.findIndex(x => x.kind === "R");
+    if (s.kind === "R") lo = Math.max(lo, firstR < 0 ? order.length : firstR);
+    else if (firstR >= 0) hi = Math.max(lo, firstR);
+  }
+  let best = hi, cost = Infinity;
+  for (let i = lo; i <= hi; i++){
+    const a = i ? order[i - 1].geo : D, b = i < order.length ? order[i].geo : D;
+    const c = km(a, s.geo) + km(s.geo, b) - km(a, b);
+    if (c < cost){ cost = c; best = i; }
+  }
+  return best;
+}
+// Añade órdenes nuevas. Si ya hay ruta, la conserva y mete las paradas nuevas donde menos desvían.
+async function addRows(rows, msg){
+  state.allRows = state.allRows || []; state.rows = state.rows || [];
+  state.allRows.push(...rows); state.rows.push(...rows);
+  const prevGeo = new Map(state.stops.map(s => [s.key, s.geo]));
+  const prevOrder = state.route ? state.route.order.map(s => s.key) : null;
+  state.stops = buildStops(state.rows);
+  state.stops.forEach(s => { if (prevGeo.get(s.key)) s.geo = prevGeo.get(s.key); else s.isNew = true; });
+  state.route = null;
+  $("#optimize").disabled = $("#regeo").disabled = !state.stops.length;
+  render(); setStatus(msg);
+  await geocodeAll(true);
+  if (!prevOrder) return;   // sin ruta: queda el aviso de geocodificación (direcciones dudosas)
+  const byKey = new Map(state.stops.map(s => [s.key, s]));
+  const order = prevOrder.map(k => byKey.get(k)).filter(Boolean);
+  const fresh = state.stops.filter(s => !prevOrder.includes(s.key));
+  const lost = fresh.filter(s => !s.geo?.lat);
+  if (lost.length) return setStatus(`${msg} No se ha podido localizar ${lost.map(s => s.names).join(", ")}: corrige la dirección y pulsa «Calcular ruta».`);
+  for (const s of fresh) order.splice(cheapestPos(order, s, state.depot.geo), 0, s);
+  state.route = { order, legs: [], geometry: [] };
+  await recomputeFixedOrder();
+  setStatus(`${msg} Insertada(s) en la ruta sin cambiar el resto: ${fresh.map(s => (order.indexOf(s) + 1) + ". " + s.names).join(", ")}. Si quieres, «Calcular ruta» reoptimiza todo. Reenvía el enlace al repartidor.`);
+}
+$("#manual").addEventListener("submit", e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target).entries());
+  const street = f.a.trim(), zip = f.z.trim();
+  if (!street || !/^\d{5}$/.test(zip)) return setStatus("Indica dirección y CP de 5 cifras.");
+  const town = f.t.trim(), qty = f.b.trim();
+  const row = {
+    op: "Manual", kind: f.k, trip: state.trip || "", ref: "", wb: "", name: f.n.trim().toUpperCase(), party: "", etd: "", consignee: "",
+    addr: street.toUpperCase(), zip, extra: town.toUpperCase(), qty: parseInt(qty) || "", unit: qty.replace(/^\d+\s*/, "").toUpperCase(), kg: +f.kg || 0,
+    phone: findPhone(f.ph), note: ["Añadida a mano", f.no.trim()].filter(Boolean).join(": "), window: parseWindow(f.w), tailLift: false, status: "", prio: false,
+    depotAddr: "", depotZip: "", query: cleanAddr(street) + (town ? ", " + town.toUpperCase() : ""),
+  };
+  if (row.phone) store.set("tel:" + phoneKey(row.name), row.phone);
+  e.target.reset();
+  addRows([row], `Parada añadida: ${row.name}.`);
+});
 $("#review").addEventListener("click", e => {
   if (e.target.dataset.add !== undefined) addDocs([+e.target.dataset.add]);
   if (e.target.dataset.del !== undefined){ state.pending.splice(+e.target.dataset.del, 1); renderReview(); }
@@ -1174,14 +1248,48 @@ async function enterDriver(code){
   state.driver = d;
   state.depot = { query: d.a.q, geo: { lat: d.a.la, lon: d.a.lo, level: "ok" } };
   const stops = d.p.map((p, i) => ({ id: i, key: String(i), p, eta0: p.eta, names: p.n, kind: p.k, addr: p.a, zip: p.z, query: p.nv, geo: { lat: p.la, lon: p.lo, level: p.nv ? "cp" : "ok" } }));
+  // paradas añadidas por el repartidor en este móvil
+  (store.get("dextra:" + d.id) || []).forEach(p => stops.push(driverStop(p, stops.length)));
   d.stops = stops; d.km0 = d.km; d.end0 = d.end;
   // orden cambiado por el repartidor en este móvil
   const saved = store.get("dord:" + d.id);
   const order = Array.isArray(saved) && saved.length === stops.length && new Set(saved).size === stops.length && saved.every(i => stops[i]) ? saved.map(i => stops[i]) : stops;
-  state.route = { order, approx: true };
+  state.route = { order: order.slice(), approx: true };
   driverRefresh();
 }
-const driverReordered = () => state.route.order.some((s, i) => s.id !== i);
+const driverReordered = () => state.driver.stops.length > state.driver.p.length || state.route.order.some((s, i) => s.id !== i);
+function driverStop(p, i){
+  return { id: i, key: p.uid || "n" + i, p, eta0: p.eta, added: true, names: p.n, kind: p.k, addr: p.a, zip: p.z, query: p.nv, geo: { lat: p.la, lon: p.lo, level: p.nv ? "cp" : "ok" } };
+}
+function driverSaveOrder(){
+  const d = state.driver;
+  store.set("dextra:" + d.id, d.stops.filter(s => s.added).map(s => s.p));
+  if (driverReordered()) store.set("dord:" + d.id, state.route.order.map(s => s.id));
+  else { try { localStorage.removeItem("dord:" + d.id); } catch {} }
+}
+const dmsg = t => { $("#dmsg").textContent = t; };
+$("#dadd").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target).entries()), d = state.driver;
+  const street = f.a.trim(), zip = f.z.trim(), town = f.t.trim();
+  if (!street || !/^\d{5}$/.test(zip)) return dmsg("Indica dirección y CP de 5 cifras.");
+  const btn = e.target.querySelector("button"); btn.disabled = true; dmsg("Localizando la dirección…");
+  try {
+    const q = cleanAddr(street) + (town ? ", " + town.toUpperCase() : "");
+    const g = await geocode(q, zip, f.n);
+    if (!g?.lat) throw new Error("no encontrada");
+    const p = { n: f.n.trim().toUpperCase(), k: f.k, a: street.toUpperCase(), z: zip, x: town.toUpperCase(), la: g.lat, lo: g.lon,
+      nv: reliable(g) ? "" : [street, zip, town].filter(Boolean).join(", "), eta: 0, ph: findPhone(f.ph) || "", w: "", b: "", e: 0, r: 0,
+      no: ["Añadida por el repartidor", f.no.trim()].filter(Boolean).join(": "), tl: 0, ref: "", pr: 0, uid: "n" + Date.now().toString(36) };
+    const s = driverStop(p, d.stops.length); d.stops.push(s);
+    const done = store.get(d.id) || {}, o = state.route.order;
+    const next = o.findIndex(x => !done[x.key]);
+    o.splice(cheapestPos(o, s, state.depot.geo, next < 0 ? o.length : next), 0, s);
+    driverSaveOrder(); e.target.reset();     dmsg(`Añadida en la posición ${o.indexOf(s) + 1}${reliable(g) ? "" : " (dirección aproximada: revisa al llegar)"}.`);
+    driverRefresh();
+  } catch (err) { dmsg("No se ha podido añadir: " + err.message + ". Revisa dirección y CP."); }
+  finally { btn.disabled = false; }
+});
 const hm = t => { const m = String(t || "").match(/(\d{1,2})[:.](\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
 // Horas y km del orden actual. Si es el de la oficina, se respetan sus horas (incluyen esperas por ventana).
 function driverTimes(legs){
@@ -1214,8 +1322,7 @@ async function driverRefresh(){
 function driverMove(i, j){
   const o = state.route.order; if (j < 0 || j >= o.length) return;
   const [x] = o.splice(i, 1); o.splice(j, 0, x);
-  if (driverReordered()) store.set("dord:" + state.driver.id, o.map(s => s.id));
-  else { try { localStorage.removeItem("dord:" + state.driver.id); } catch {} }
+  driverSaveOrder();
   driverRefresh();
 }
 function renderDriver(){
@@ -1229,7 +1336,7 @@ function renderDriver(){
     <div class="kpi"><b>${d.km} km</b><span>${d.ap ? "estimados" : "distancia total"}</span></div>`;
   $("#dprog").innerHTML = (next ? `Siguiente: ${order.indexOf(next) + 1}. ${esc(next.names)}` : "Ruta completada.")
     + (driverReordered() ? ` · <b>orden cambiado por ti</b> (horas estimadas) <button type="button" id="dreset">Volver al orden de la oficina</button>` : "");
-  if ($("#dreset")) $("#dreset").onclick = () => { try { localStorage.removeItem("dord:" + d.id); } catch {} state.route.order = d.stops.slice(); driverRefresh(); };
+  if ($("#dreset")) $("#dreset").onclick = () => { try { localStorage.removeItem("dord:" + d.id); } catch {} const o = d.stops.filter(s => !s.added); d.stops.filter(s => s.added).forEach(s => o.splice(cheapestPos(o, s, state.depot.geo), 0, s)); state.route.order = o; driverSaveOrder(); driverRefresh(); };
   $("#dnext").disabled = !next;
   $("#dnext").onclick = () => next && window.open("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(driverDest(next)), "_blank", "noopener");
   const links = gmapsLinks([ll(state.depot.geo), ...order.map(driverDest), ll(state.depot.geo)]);
@@ -1237,13 +1344,14 @@ function renderDriver(){
   $("#dstops").innerHTML = order.map((s, i) => { const p = s.p, isDone = done[s.key]; return `
     <div class="stop ${s.kind}${isDone ? " done" : ""}">
       <div class="num">${i + 1}</div>
-      <div><span class="tag ${s.kind}">${KIND_TXT[s.kind]}</span>${p.pr ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(p.n)}</span></div>
+      <div><span class="tag ${s.kind}">${KIND_TXT[s.kind]}</span>${p.pr ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(p.n)}</span>${s.added ? ` <span class="tag" style="background:#7c3aed;color:#fff">AÑADIDA</span>` : ""}</div>
       <div class="right">
         <span class="eta">${fmtMin(p.eta)}</span>
         <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(driverDest(s))}">Navegar</a>
         ${p.ph ? `<a class="btn call" href="tel:+34${esc(p.ph)}">Llamar</a>` : ""}
         <span class="move"><button data-dmv="-1" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Subir">↑</button><button data-dmv="1" data-i="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Bajar">↓</button></span>
         ${!isDone && next && s !== next ? `<button data-dnow="${i}" type="button">Hacer ahora</button>` : ""}
+        ${s.added ? `<button data-ddel="${i}" type="button">Quitar</button>` : ""}
         <label style="flex-direction:row;align-items:center"><input type="checkbox" data-ddone="${s.key}" ${isDone ? "checked" : ""}> hecho</label>
       </div>
       <div class="meta">${esc(p.a)} · ${esc(p.z)}${p.x ? " · " + esc(p.x) : ""}</div>
@@ -1255,6 +1363,13 @@ function renderDriver(){
 $("#dstops").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.dmv) driverMove(+b.dataset.i, +b.dataset.i + +b.dataset.dmv);
+  else if (b.dataset.ddel !== undefined){
+    const o = state.route.order, s = o[+b.dataset.ddel];
+    if (!s?.added || !confirm(`¿Quitar ${s.names} de la ruta?`)) return;
+    o.splice(o.indexOf(s), 1); state.driver.stops.splice(state.driver.stops.indexOf(s), 1);
+    state.driver.stops.forEach((x, i) => { x.id = i; });
+    driverSaveOrder(); driverRefresh();
+  }
   else if (b.dataset.dnow !== undefined){   // la pone justo antes de la siguiente pendiente
     const o = state.route.order, done = store.get(state.driver.id) || {}, i = +b.dataset.dnow;
     driverMove(i, o.findIndex(s => !done[s.key]));
