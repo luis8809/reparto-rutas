@@ -9,6 +9,13 @@ App web (un solo `index.html`, sin servidor ni claves) para planificar la ruta d
 4. Revisa las paradas en amarillo: edita la dirección o arrastra el pin. Las correcciones se guardan en el navegador.
 5. Pulsa **Calcular ruta**: orden de paradas, ETA, ventanas horarias, carga del camión, enlaces a Google Maps y exportación CSV.
 
+## Pantalla de la oficina (panel de despacho)
+- **Barra superior:** 📄 Excel, 📷 Albarán, ＋ Parada, **Calcular ruta** y **📲 Enviar al repartidor**. Este último abre un panel con WhatsApp, Email, Compartir, Copiar enlace, los tramos de Google Maps y «Exportar CSV».
+- **Franja de resumen:** paradas, km, salida → regreso, carga máxima y avisos (EURAPID, direcciones dudosas, fuera de ventana, esperas, ya hechas con «Incluir/Quitar»).
+- **Izquierda:** «Ajustes» plegados en una línea (almacén, salida, min/parada, capacidad, orden y Google), filtros Todas / Entregas / Recogidas / Con aviso, y la lista compacta. Al pulsar una parada se abren sus acciones (Navegar, Waze, teléfono, hecho) y el mapa se centra en ella. Las de dirección dudosa salen siempre abiertas para corregirlas.
+- **Derecha:** el mapa a toda altura. Al pulsar un pin, se resalta su parada en la lista.
+- En pantallas estrechas el mapa va arriba y la lista debajo.
+
 ## Operaciones ya hechas y prioridades
 - La app lee la columna «Last Trace Status Name» del export. Quedan fuera de la ruta: las recogidas en estado *Pick up done*, *Inbound* u *Outbound* (ya están en plataforma) y las entregas en *End of life cycle*, *POD Available* o *Delivered*. El botón «Incluirlas» las vuelve a meter.
 - Si todas las operaciones constan como hechas (un export posterior al viaje), se muestran todas con un aviso.
@@ -25,7 +32,7 @@ App web (un solo `index.html`, sin servidor ni claves) para planificar la ruta d
 - **Repartidor (móvil):** con «+ Añadir parada», debajo de la lista. **«📷 Hacer foto del albarán»** abre la cámara y **«Elegir foto o PDF»** abre la galería. El texto se reconoce en el propio móvil (la foto no se envía a ningún sitio) y rellena empresa, dirección, CP, población, teléfono, bultos, kg y nº de albarán. El repartidor lo revisa y pulsa «Añadir a mi ruta». Si el albarán ya está en la ruta, avisa. Se localiza la dirección y la parada entra entre las pendientes, en el hueco más corto. Queda guardada en su móvil, con la etiqueta AÑADIDA y un botón «Quitar». La oficina no se entera.
 
 ## Enviar la ruta al repartidor
-Tras calcular la ruta, «Enviar ruta al repartidor» (WhatsApp, email, Compartir o Copiar enlace) genera un enlace con la ruta comprimida tras `#r=`. El repartidor lo abre en el móvil y ve solo su ruta: orden, horas, mapa, «Ir a la siguiente parada», Navegar por parada y marcas de «hecho» (guardadas en su móvil). La ruta va dentro del enlace (unos 2.000–2.500 caracteres para 17 paradas).
+Tras calcular la ruta, «📲 Enviar al repartidor» (WhatsApp, email, Compartir o Copiar enlace) genera un enlace con la ruta comprimida tras `#r=`. El repartidor lo abre en el móvil y ve solo su ruta: orden, horas, mapa, «Ir a la siguiente parada», Navegar por parada y marcas de «hecho» (guardadas en su móvil). La ruta va dentro del enlace (unos 2.000–2.500 caracteres para 17 paradas).
 
 **Enlace corto** (casilla marcada por defecto): la app lo acorta con [is.gd](https://is.gd), o con v.gd si is.gd falla, y envía algo como `https://is.gd/Ab12Cd` (unos 20 caracteres). Si los dos fallan, se envía el enlace largo y se avisa. Al acortar, is.gd guarda el enlace largo y, con él, la ruta (clientes, direcciones y teléfonos). Si no se quiere, basta con desmarcar la casilla.
 

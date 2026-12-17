@@ -34,6 +34,93 @@ header{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--ca
 header h1{font-size:18px;margin:0}
 header .trip{color:var(--muted);font-size:13px}
 main{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.muted{color:var(--muted)}
+body:not(.driver) .drvmain{display:none}
+/* ---- Oficina: panel de despacho ---- */
+.topbar{position:relative;background:#0f172a;border-bottom:0;color:#fff;padding:10px 18px}
+.topbar h1{font-size:16px;white-space:nowrap}
+.topbar .trip{color:#94a3b8}
+.tb-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.topbar .tb,.topbar .tb-trip select{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.topbar .tb:hover{background:#273449}
+.tb-trip{flex-direction:row;align-items:center;gap:6px;color:#94a3b8;font-size:13px}
+.topbar .send{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:600}
+.topbar .send:disabled{background:#1e293b;border-color:#334155;color:#64748b;opacity:1}
+.sharepop{position:absolute;right:18px;top:100%;z-index:1200;width:min(560px,calc(100vw - 36px));background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:4px 6px}
+.sharepop .share{margin:6px;border:0;background:transparent}
+.sharepop .links{margin:0 6px 10px;padding-top:10px;border-top:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap}
+.sharepop .links .btn,.sharepop .links button{font-size:12.5px;padding:4px 10px}
+.statusbar{background:var(--card);border-bottom:1px solid var(--line);padding:6px 18px}
+.statusbar .status{min-height:0}
+.summary{display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;padding:10px 18px;background:var(--card);border-bottom:1px solid var(--line)}
+.summary:empty{display:none}
+.summary .m b{display:block;font-size:18px;line-height:1.15;font-variant-numeric:tabular-nums}
+.summary .m span{font-size:12px;color:var(--muted)}
+.summary .m.bad b{color:var(--bad)}
+.summary .alerts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.chip.red{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.chip.amber{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.chip.violet{background:#ede9fe;color:#6d28d9;border-color:transparent}
+.chip.green{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.chip button{font-size:11px;padding:1px 7px;border-radius:999px}
+body:not(.driver){height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.office{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(380px,470px) 1fr;gap:0}
+.side{background:var(--card);border-right:1px solid var(--line);overflow:auto;min-height:0;display:flex;flex-direction:column}
+.side>details,.side>section{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 14px;margin:0}
+.side>details>summary{cursor:pointer;font-size:13px;list-style-position:inside}
+.settings summary{color:var(--muted)}
+.settings summary b{color:var(--text);font-weight:600}
+.side-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px 4px;position:sticky;top:0;background:var(--card);z-index:2}
+.side-head h2{margin:0;font-size:14px;margin-right:auto}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{font-size:12px;padding:3px 10px;border-radius:999px;font-weight:600}
+.filters button.on{background:var(--text);color:var(--card);border-color:var(--text)}
+.office.empty .side-head,.office.empty #stops{display:none}
+.empty-msg{display:none;padding:18px 16px;font-size:14px}
+.office.empty .empty-msg{display:block}
+.side .links,.side .hint{padding:0 14px}
+.side .links{margin:10px 0 0}
+.mapwrap{position:relative;min-height:0}
+.mapwrap #map{position:absolute;inset:0;height:auto;border:0;border-radius:0}
+.mapwrap #mapMsg{position:absolute;left:56px;right:60px;top:10px;z-index:500;margin:0;background:var(--card);border-radius:8px;padding:6px 10px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.mapwrap #mapMsg:empty{display:none}
+.legend{position:absolute;left:12px;bottom:22px;z-index:500;display:flex;gap:12px;flex-wrap:wrap;background:var(--card);border-radius:8px;padding:6px 10px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.legend .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.legend .dot.sq{background:#111;border-radius:2px}.legend .dot.ring{border:2.5px solid #f5b400;background:transparent}
+/* lista compacta */
+#stops{display:block;padding:2px 8px 10px}
+#stops .stop{border:0;border-radius:10px;padding:9px 8px;display:grid;grid-template-columns:30px 1fr auto;gap:2px 10px;cursor:pointer;border-left:0;align-items:start}
+#stops .stop+.stop{box-shadow:0 -1px 0 var(--line)}
+#stops .stop:hover{background:var(--bg)}
+#stops .stop.sel{background:color-mix(in srgb,var(--accent) 9%,var(--card));box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+#stops .stop.hide{display:none}
+#stops .num{grid-row:auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--del);color:#fff;font-size:12px;min-width:0}
+#stops .stop.R .num{background:var(--pick)} #stops .stop.M .num{background:var(--mix)}
+#stops .stop.warn .num{box-shadow:0 0 0 3px #f5b400}
+#stops .title{font-size:14px}
+#stops .addr{font-size:12.5px;color:var(--muted)}
+#stops .line{grid-column:2/4;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);margin-top:2px}
+#stops .right{grid-row:auto;flex-direction:column;gap:4px;align-items:flex-end}
+#stops .eta{font-size:15px;font-variant-numeric:tabular-nums}
+#stops .move button{padding:1px 7px;font-size:12px}
+#stops .stop>.num{grid-column:1;grid-row:1}
+#stops .stop>.right{grid-column:3;grid-row:1;width:auto;margin:0;display:flex}
+#stops .more .btn,#stops .more button{padding:4px 10px;font-size:13px;min-height:0}
+#stops .more input.tel{width:120px}
+#stops .more{grid-column:2/4;display:grid;gap:6px;margin-top:6px;padding-top:8px;border-top:1px dashed var(--line);cursor:auto}
+#stops .more .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#stops .more .meta,#stops .more .notes,#stops .more .fix{grid-column:auto}
+#stops .tag{font-size:10px;padding:1px 6px;margin:0}
+.side .stops .rev{margin-bottom:8px}
+@media (max-width:900px){
+  body:not(.driver){height:auto;overflow:visible;display:block}
+  .office{display:flex;flex-direction:column}
+  .mapwrap{order:-1;height:340px}
+  .side{border-right:0;overflow:visible}
+  .office.empty .mapwrap{display:none}
+  .summary .alerts{margin-left:0}
+}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
 h2{font-size:15px;margin:0 0 10px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
@@ -93,7 +180,7 @@ select{max-width:100%}
 .rev .src{font-size:12px;color:var(--muted)}
 .share{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;background:var(--bg)}
 .share b{margin-right:4px}
-body.driver main > section:not(#driverSec), body.driver .actions{display:none}
+body.driver main > section:not(#driverSec), body.driver .tb-actions, body.driver .statusbar, body.driver .summary, body.driver .office, body.driver .sharepop{display:none}
 .big{font-size:17px;padding:12px 18px}
 details.adv{margin-top:10px;font-size:13px}
 details.adv summary{cursor:pointer;color:var(--muted)}
@@ -112,25 +199,69 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
 </style>
 </head>
 <body>
-<header>
-  <h1>Ruta de reparto</h1>
+<header class="topbar">
+  <h1>🚚 Ruta de reparto</h1>
   <span class="trip" id="tripLabel"></span>
-</header>
-<main>
-  <section>
-    <h2>1. Datos</h2>
-    <div class="row">
-      <label class="grow">Excel de operaciones (.xlsx)
-        <input type="file" id="file" accept=".xlsx,.xls,.csv">
-      </label>
-      <label class="grow">Añadir albaranes (PDF o foto)
-        <input type="file" id="docs" accept="application/pdf,image/*" multiple>
-      </label>
-      <label id="tripWrap" hidden>Viaje
-        <select id="trip"></select>
-      </label>
+  <div class="tb-actions">
+    <label id="tripWrap" class="tb-trip" hidden>Viaje <select id="trip"></select></label>
+    <label class="btn tb" title="Export de operaciones (.xlsx) o Excel de paradas">📄 Excel<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></label>
+    <label class="btn tb" title="Albaranes en PDF o foto">📷 Albarán<input type="file" id="docs" accept="application/pdf,image/*" multiple hidden></label>
+    <button class="btn tb" id="addBtn" type="button">＋ Parada</button>
+    <button class="primary" id="optimize" disabled>Calcular ruta</button>
+    <button class="send" id="sendBtn" type="button" disabled title="Calcula la ruta primero">📲 Enviar al repartidor</button>
+  </div>
+  <div class="sharepop" id="sharePop" hidden>
+    <div class="share" id="share" hidden>
+      <b>Enviar ruta al repartidor:</b>
+      <button id="shWa">WhatsApp</button><button id="shMail">Email</button>
+      <button id="shNative" hidden>Compartir…</button><button id="shCopy">Copiar enlace</button>
+      <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="shShort"> Enlace corto (is.gd)</label>
+      <span class="status" id="shMsg"></span>
+      <div class="hint" id="shNote" hidden>El enlace corto se crea en is.gd: ese servicio guarda el enlace largo, que contiene la ruta (clientes, direcciones y teléfonos). Desmárcalo si no quieres que salga de tu equipo.</div>
     </div>
-    <details id="manualBox" style="margin-top:10px"><summary><b>+ Añadir parada a mano</b> (también con la ruta ya calculada)</summary>
+    <div class="links" id="links"></div>
+  </div>
+</header>
+<div class="statusbar"><span class="status" id="status">Carga el Excel para empezar (export de operaciones o Excel de paradas).</span></div>
+<div class="summary" id="kpis"></div>
+<main class="office empty" id="office">
+  <aside class="side">
+    <details class="settings" id="settings">
+      <summary id="setSum">Ajustes de la ruta</summary>
+      <div class="row" style="margin-top:8px">
+        <label class="grow">Almacén (salida y regreso)
+          <input id="depot" value="C/ RUMANIA 2-4, 28821">
+        </label>
+        <label>Salida
+          <input id="start" type="time" value="07:00">
+        </label>
+        <label>Min. por parada
+          <input id="service" type="number" min="0" value="10" style="width:80px">
+        </label>
+        <label>Capacidad (kg)
+          <input id="capacity" type="number" min="0" placeholder="sin límite" style="width:110px">
+        </label>
+        <label>Orden
+          <select id="mode">
+            <option value="mixed" selected>Mixto (ruta más corta)</option>
+            <option value="split">Entregas primero, luego recogidas</option>
+          </select>
+        </label>
+        <button id="regeo" disabled title="Vuelve a buscar las direcciones dudosas">Reintentar direcciones</button>
+      </div>
+    <details class="adv">
+      <summary>Opciones avanzadas: verificación con Google</summary>
+      <div class="row" style="margin-top:8px">
+        <label class="grow">Clave API de Google Places (opcional)
+          <input id="gkey" type="password" autocomplete="off" placeholder="AIza…">
+        </label>
+        <button id="gkeySave">Guardar clave</button>
+      </div>
+      <p class="hint">Con clave, las direcciones dudosas se verifican buscando la empresa en Google y se completa el teléfono si falta.
+      La clave se guarda solo en este navegador y nunca se incluye en los enlaces que se envían al repartidor.</p>
+    </details>
+    </details>
+    <details id="manualBox" style="margin-top:10px"><summary><b>＋ Añadir parada a mano</b> <span class="muted">(también con la ruta ya calculada)</span></summary>
       <form id="manual" class="row" style="margin-top:8px">
         <label>Tipo <select name="k"><option value="E">Entrega</option><option value="R">Recogida</option></select></label>
         <label class="grow">Empresa / cliente <input name="n" required></label>
@@ -145,74 +276,29 @@ a.call{border-color:var(--ok);color:var(--ok);font-weight:600}
         <button class="primary" type="submit">Añadir</button>
       </form>
     </details>
-    <div class="row" style="margin-top:10px">
-      <label class="grow">Almacén (salida y regreso)
-        <input id="depot" value="C/ RUMANIA 2-4, 28821">
-      </label>
-      <label>Salida
-        <input id="start" type="time" value="07:00">
-      </label>
-      <label>Min. por parada
-        <input id="service" type="number" min="0" value="10" style="width:80px">
-      </label>
-      <label>Capacidad (kg)
-        <input id="capacity" type="number" min="0" placeholder="sin límite" style="width:110px">
-      </label>
-      <label>Orden
-        <select id="mode">
-          <option value="mixed" selected>Mixto (ruta más corta)</option>
-          <option value="split">Entregas primero, luego recogidas</option>
-        </select>
-      </label>
-    </div>
-    <details class="adv">
-      <summary>Opciones avanzadas: verificación con Google</summary>
-      <div class="row" style="margin-top:8px">
-        <label class="grow">Clave API de Google Places (opcional)
-          <input id="gkey" type="password" autocomplete="off" placeholder="AIza…">
-        </label>
-        <button id="gkeySave">Guardar clave</button>
-      </div>
-      <p class="hint">Con clave, las direcciones dudosas se verifican buscando la empresa en Google y se completa el teléfono si falta.
-      La clave se guarda solo en este navegador y nunca se incluye en los enlaces que se envían al repartidor.</p>
-    </details>
-  </section>
-
-  <div class="actions">
-    <button class="primary" id="optimize" disabled>Calcular ruta</button>
-    <button id="regeo" disabled>Reintentar direcciones</button>
-    <span class="status" id="status">Carga el Excel para empezar (export de operaciones o Excel de paradas).</span>
-  </div>
-
-  <section id="reviewSec" hidden>
+    <section id="reviewSec" hidden>
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h2 style="margin:0">Albaranes leídos: revisa antes de añadir</h2>
       <div class="row"><button id="addAll" class="primary">Añadir todos</button><button id="discardAll">Descartar todos</button></div>
     </div>
     <div class="stops" id="review"></div>
-  </section>
-
-  <section id="resultSec" hidden>
-    <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <h2 style="margin:0" id="stopsTitle">2. Paradas</h2>
-    </div>
-    <div class="kpis" id="kpis"></div>
-    <div id="map"></div>
-    <p class="alert" id="mapMsg"></p>
-    <p class="hint" id="hint"></p>
-    <div class="itin" id="itin"></div>
-    <div class="links" id="links"></div>
-    <div class="share" id="share" hidden>
-      <b>Enviar ruta al repartidor:</b>
-      <button id="shWa">WhatsApp</button><button id="shMail">Email</button>
-      <button id="shNative" hidden>Compartir…</button><button id="shCopy">Copiar enlace</button>
-      <label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" id="shShort"> Enlace corto (is.gd)</label>
-      <span class="status" id="shMsg"></span>
-      <div class="hint" id="shNote" hidden>El enlace corto se crea en is.gd: ese servicio guarda el enlace largo, que contiene la ruta (clientes, direcciones y teléfonos). Desmárcalo si no quieres que salga de tu equipo.</div>
+    </section>
+    <div class="side-head"><h2 id="stopsTitle">Paradas</h2><div class="filters" id="filters"></div></div>
+    <div class="empty-msg">
+      <p><b>Empieza cargando el Excel de operaciones</b> con «📄 Excel» arriba, o añade albaranes con «📷 Albarán».</p>
+      <p class="muted">También puedes añadir paradas a mano con «＋ Parada».</p>
     </div>
     <div class="stops" id="stops"></div>
-  </section>
-
+    <p class="hint" id="hint"></p>
+    <div id="itin" hidden></div>
+  </aside>
+  <div class="mapwrap">
+    <div id="map"></div>
+    <p class="alert" id="mapMsg"></p>
+    <div class="legend"><span><i class="dot" style="background:var(--del)"></i>Entrega</span><span><i class="dot" style="background:var(--pick)"></i>Recogida</span><span><i class="dot" style="background:var(--mix)"></i>Mixta</span><span><i class="dot sq"></i>Almacén</span><span><i class="dot ring"></i>Dirección dudosa</span></div>
+  </div>
+</main>
+<main class="drvmain">
   <section id="driverSec" hidden>
     <div class="kpis" id="dkpis"></div>
     <div class="dnav"><button class="primary big" id="dnext">Ir a la siguiente parada</button><a class="btn waze big" id="dwaze" target="_blank" rel="noopener">Waze</a>
@@ -764,6 +850,7 @@ function drawMap(order){
     map.setView([40.42, -3.6], 10);
   }
   layer.clearLayers();
+  state.markers = {};
   const bounds = [];
   if (state.route){
     const dash = state.route.approx ? "8 8" : null;
@@ -786,6 +873,8 @@ function drawMap(order){
     const mk = L.marker([s.geo.lat, s.geo.lon], { draggable: !state.driver,
       icon: L.divIcon({ className: "", html: `<div class="pin ${s.kind}${warn}">${state.route ? i+1 : "•"}</div>`, iconSize: [26,26] }) })
       .bindPopup(`<b>${esc(s.names)}</b><br>${esc(s.addr)} · ${esc(s.zip)}`).addTo(layer);
+    state.markers[s.key] = mk;
+    if (!state.driver) mk.on("click", () => selectStop(s.key, true));
     mk.on("dragend", () => {
       const p = mk.getLatLng();
       s.geo = { lat: p.lat, lon: p.lng, level: "ok", label: "Ajustado a mano" };
@@ -805,49 +894,52 @@ function geoBadge(g){
 }
 
 function render(){
-  $("#resultSec").hidden = !state.stops.length;
-  if (!state.stops.length) return;
+  const has = !!state.stops.length;
+  $("#office").classList.toggle("empty", !has);
+  $("#sendBtn").disabled = true;
+  updSetSum();
+  if (!has){ $("#kpis").innerHTML = ""; $("#share").hidden = true; return; }
   const sch = schedule();
   const order = sch ? sch.rows.map(x => x.s) : state.stops;
-  const done = store.get("done:" + state.trip) || {};
   const nE = state.stops.filter(s => s.kind !== "R").length, nR = state.stops.filter(s => s.kind !== "E").length;
   const cap = +$("#capacity").value || 0;
+  state.view = { sch, order };
 
-  $("#stopsTitle").textContent = sch ? "3. Ruta optimizada" : "2. Paradas";
-  let k = `<div class="kpi"><b>${state.stops.length}</b><span>paradas (${nE} entrega · ${nR} recogida)</span></div>
-           <div class="kpi"><b>${state.rows.length}</b><span>órdenes</span></div>`;
-  if (state.excluded?.length) k += `<div class="kpi" title="${esc(state.excluded.map(r => (r.consignee || r.name) + " (" + r.ref + ")").join("\n"))}"><b>${state.excluded.length}</b><span>en el propio almacén, fuera de la ruta: ${esc([...new Set(state.excluded.map(r => r.consignee || r.name))].join(", "))}</span></div>`;
+  $("#stopsTitle").textContent = sch ? "Ruta optimizada" : "Paradas sin ordenar";
+  // ---- franja de resumen: cifras clave + avisos ----
+  let k = `<div class="m"><b>${state.stops.length}</b><span>paradas · ${nE} E / ${nR} R · ${state.rows.length} órdenes</span></div>`;
+  if (sch){
+    const over = cap && sch.maxLoad > cap;
+    k += `<div class="m"><b>${(sch.dist/1000).toFixed(0)} km</b><span>${state.route.approx ? "estimados" : "distancia"}</span></div>
+          <div class="m"><b>${$("#start").value} → ${fmtMin(sch.end)}</b><span>${fmtDur(sch.totalMin*60)} con paradas</span></div>
+          <div class="m${over ? " bad" : ""}"><b>${fmtKg(sch.maxLoad)}</b><span>carga máx.${over ? " · supera " + fmtKg(cap) : ` · sale con ${fmtKg(sch.startLoad)}`}</span></div>`;
+  } else k += `<div class="m"><b>—</b><span>pulsa «Calcular ruta»</span></div>`;
+  const al = [];
+  const prio = state.stops.filter(s => s.prio).length;
+  if (prio) al.push(`<span class="chip red">${prio} EURAPID</span>`);
+  const bad = state.stops.filter(s => !reliable(s.geo)).length;
+  if (bad) al.push(`<span class="chip amber" title="Dirección aproximada o no encontrada">${bad} dirección dudosa</span>`);
+  if (sch){
+    const late = sch.rows.filter(x => x.late).length, wait = sch.rows.filter(x => !x.late && x.wait > 0).length;
+    if (late) al.push(`<span class="chip red">${late} fuera de ventana</span>`);
+    if (wait) al.push(`<span class="chip amber">${wait} con espera</span>`);
+  }
+  const old = state.stops.filter(s => isOld(s.etd)).length;
+  if (old) al.push(`<span class="chip amber" title="Fecha prevista de hace más de 7 días: ¿siguen pendientes?">${old} fecha antigua</span>`);
   if (state.doneOps?.length){
     const hidden = !state.includeDone && !state.allDone;
-    k += `<div class="kpi bad" title="${esc(state.doneOps.map(r => r.name + " (" + r.ref + "): " + r.status).join("\n"))}"><b>${state.doneOps.length}</b><span>${state.allDone
-      ? "TODAS constan ya como hechas en el Excel (último estado). Se muestran igualmente: ¿es un export antiguo?"
-      : hidden ? "ya hechas según el Excel (último estado), fuera de la ruta" : "ya hechas según el Excel, incluidas a mano"}
-      ${state.allDone ? "" : `<button id="toggleDone" type="button">${hidden ? "Incluirlas" : "Quitarlas"}</button>`}</span></div>`;
+    al.push(`<span class="chip${state.allDone ? " red" : ""}" title="${esc(state.doneOps.map(r => r.name + " (" + r.ref + "): " + r.status).join("\n"))}">${state.allDone
+      ? `las ${state.doneOps.length} constan ya hechas: ¿export antiguo?`
+      : `${state.doneOps.length} ya hechas ${hidden ? "ocultas" : "incluidas"}`}${state.allDone ? "" : ` <button id="toggleDone" type="button">${hidden ? "Incluir" : "Quitar"}</button>`}</span>`);
   }
-  const prio = state.stops.filter(s => s.prio).length;
-  if (prio) k += `<div class="kpi"><b>${prio}</b><span>EURAPID (SLA = PRIO)</span></div>`;
-  const old = state.stops.filter(s => isOld(s.etd)).length;
-  if (old) k += `<div class="kpi bad"><b>${old}</b><span>con fecha prevista de hace más de 7 días: ¿siguen pendientes?</span></div>`;
-  if (sch){
-    k += `<div class="kpi"><b>${(sch.dist/1000).toFixed(0)} km</b><span>distancia total</span></div>
-          <div class="kpi"><b>${fmtDur(sch.totalMin*60)}</b><span>duración (con paradas)</span></div>
-          <div class="kpi"><b>${fmtMin(sch.end)}</b><span>regreso al almacén</span></div>
-          <div class="kpi${cap && sch.maxLoad > cap ? " bad" : ""}"><b>${fmtKg(sch.maxLoad)}</b><span>carga máxima (salida ${fmtKg(sch.startLoad)})</span></div>`;
-    const late = sch.rows.filter(x => x.late).length;
-    if (late) k += `<div class="kpi bad"><b>${late}</b><span>llegadas fuera de ventana</span></div>`;
-  }
-  $("#kpis").innerHTML = k;
+  if (state.excluded?.length) al.push(`<span class="chip" title="${esc(state.excluded.map(r => (r.consignee || r.name) + " (" + r.ref + ")").join("\n"))}">${state.excluded.length} en el almacén, fuera</span>`);
+  $("#kpis").innerHTML = k + `<div class="alerts">${al.join("")}</div>`;
   const td = $("#toggleDone"); if (td) td.onclick = () => { state.includeDone = !state.includeDone; loadTrip(state.trip); };
 
   $("#hint").textContent = sch
-    ? "La línea azul es la ruta completa (discontinua = aproximada). Con ↑ ↓ en cada parada cambias el orden a mano y se recalculan los tiempos. Puedes arrastrar un pin para corregir su posición."
-    : "Revisa las paradas en amarillo (edita la dirección o arrastra el pin) y pulsa «Calcular ruta» arriba para ver la línea de ruta y el orden.";
-  $("#itin").innerHTML = sch
-    ? `<span class="step"><b>A</b>Almacén ${$("#start").value}</span>` +
-      sch.rows.map((x, i) => `<span class="arrow">→</span><span class="step ${x.s.kind}"><b>${i + 1}</b>${esc(x.s.names.split(" / ")[0].slice(0, 22))} ${fmtMin(x.arrive)}</span>`).join("") +
-      `<span class="arrow">→</span><span class="step"><b>A</b>Almacén ${fmtMin(sch.end)}</span>`
-    : "";
-
+    ? "Pulsa una parada para ver sus datos y acciones; en el mapa se resalta. Con ↑ ↓ cambias el orden a mano. Arrastra un pin para corregir su posición."
+    : "Revisa las paradas marcadas en amarillo (corrige la dirección o arrastra el pin) y pulsa «Calcular ruta».";
+  $("#itin").innerHTML = "";
   if (sch){
     const pts = [ll(state.depot.geo), ...order.map(navDest), ll(state.depot.geo)];
     const links = gmapsLinks(pts);
@@ -855,41 +947,77 @@ function render(){
       `<a class="btn" target="_blank" rel="noopener" href="${esc(l.url)}">Google Maps ${links.length > 1 ? `tramo ${i+1} (${l.from === 0 ? "almacén" : "parada " + l.from} → ${l.to === pts.length-1 ? "almacén" : "parada " + l.to})` : "(ruta completa)"}</a>`
     ).join("") + `<button id="csv">Exportar CSV</button>`;
     $("#csv").onclick = exportCsv;
-    $("#share").hidden = false; prepareShare();
-  } else { $("#links").innerHTML = ""; $("#share").hidden = true; }
+    $("#share").hidden = false; $("#sendBtn").disabled = false; $("#sendBtn").title = ""; prepareShare();
+  } else { $("#links").innerHTML = ""; $("#share").hidden = true; $("#sharePop").hidden = true; }
 
+  renderList();
+  drawMap(order);
+}
+const FILTERS = [["all", "Todas"], ["E", "Entregas"], ["R", "Recogidas"], ["warn", "Con aviso"]];
+function stopWarn(s, r){ return !reliable(s.geo) || !!r?.late || r?.wait > 0 || isOld(s.etd) || !!s.doneSt; }
+function stopPass(s, r){
+  const f = state.filter || "all";
+  return f === "all" || (f === "E" && s.kind !== "R") || (f === "R" && s.kind !== "E") || (f === "warn" && stopWarn(s, r));
+}
+function renderList(){
+  const { sch, order } = state.view || {}; if (!order) return;
+  const done = store.get("done:" + state.trip) || {};
+  const hasKey = !!store.get("gkey");
+  const cnt = { all: order.length, E: order.filter(s => s.kind !== "R").length, R: order.filter(s => s.kind !== "E").length, warn: order.filter((s, i) => stopWarn(s, sch?.rows[i])).length };
+  $("#filters").innerHTML = FILTERS.map(([v, t]) => `<button type="button" data-filter="${v}" class="${(state.filter || "all") === v ? "on" : ""}">${t} ${cnt[v]}</button>`).join("");
   $("#stops").innerHTML = order.map((s, i) => {
     const r = sch?.rows[i];
-    const isDone = done[s.key];
-    const win = s.window ? `Ventana ${fmtMin(s.window.from)}–${fmtMin(s.window.to)}` : "";
+    const isDone = done[s.key], sel = state.sel === s.key, warn = !reliable(s.geo);
+    const open = sel || warn;   // las dudosas se ven abiertas para corregirlas
+    const win = s.window ? `🕘 ${fmtMin(s.window.from)}–${fmtMin(s.window.to)}` : "";
     const kg = [s.kgE ? `entrega ${fmtKg(s.kgE)}` : "", s.kgR ? `recoge ${fmtKg(s.kgR)}` : ""].filter(Boolean).join(" · ");
-    const showFix = !reliable(s.geo);
-    const hasKey = !!store.get("gkey");
-    return `<div class="stop ${s.kind}${isDone ? " done" : ""}">
-      <div class="num">${sch ? i + 1 : "–"}</div>
-      <div><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span>${s.prio ? `<span class="tag" style="background:#dc2626;color:#fff;margin-left:4px">EURAPID</span>` : ""}<span class="title">${esc(s.names)}</span>${s.isNew ? ` <span class="tag" style="background:#7c3aed;color:#fff">NUEVA</span>` : ""}${s.doneSt ? ` <span class="alert">ya hecha: ${esc(s.doneSt)}</span>` : ""}</div>
-      <div class="right">
-        ${r ? `<span class="eta">${fmtMin(r.arrive)}</span>` : ""}
-        ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a><a class="btn waze" target="_blank" rel="noopener" href="${esc(wazeFor(navDest(s)))}">Waze</a>` : ""}
-        ${s.phone ? `<a class="btn call" href="tel:+34${s.phone}">Llamar</a>` : ""}
-        ${sch ? `<span class="move"><button data-mv="-1" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Subir">↑</button><button data-mv="1" data-i="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Bajar">↓</button></span>` : ""}
-        ${sch ? `<label style="flex-direction:row;align-items:center"><input type="checkbox" data-done="${esc(s.key)}" ${isDone ? "checked" : ""}> hecho</label>` : ""}
-      </div>
-      <div class="meta">${esc(s.addr)} · ${esc(s.zip)}${s.extra ? " · " + esc(s.extra) : ""} ${geoBadge(s.geo)}${s.geo?.level === "google" ? `<br>Google: ${esc(s.geo.label)}` : ""}</div>
-      <div class="meta">Tel. <input class="tel" data-tel="${s.id}" value="${esc(fmtPhone(s.phone))}" placeholder="sin teléfono" inputmode="tel">
-        ${!s.phone ? (hasKey ? `<button data-gtel="${s.id}">Buscar teléfono en Google</button>`
-          : `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent([bizName(s.names), s.extra, s.zip, "teléfono"].filter(Boolean).join(" "))}">Buscar teléfono</a>`) : ""}</div>
-      <div class="meta">${esc(s.qty)} · ${kg}${win ? " · " + win : ""}${r ? ` · carga tras parada ${fmtKg(r.load)}` : ""}${s.tailLift ? " · <b>necesita trampilla</b>" : ""}</div>
-      ${r && (r.late || r.wait > 0) ? `<div class="alert" style="grid-column:2/3">${r.late ? "Llega fuera de la ventana horaria" : `Espera ${Math.round(r.wait)} min a que abra`}</div>` : ""}
-      ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}
-      ${showFix ? `<div class="fix"><input data-q="${s.id}" value="${esc(s.query)}" aria-label="Dirección para buscar"><button data-fix="${s.id}">Buscar</button>
-        <a class="btn" target="_blank" rel="noopener" title="Busca la empresa en Google Maps para ver su dirección real"
-           href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([bizName(s.names), s.extra, s.zip].filter(Boolean).join(", "))}">Ver empresa en Google</a>
-        ${hasKey ? `<button data-gver="${s.id}">Verificar en Google</button>` : ""}</div>` : ""}
+    const chips = [
+      s.prio && `<span class="chip red">EURAPID</span>`,
+      s.isNew && `<span class="chip violet">NUEVA</span>`,
+      warn && `<span class="chip amber">${{ cp: "aprox. por CP", revisar: "CP distinto", empresa: "por empresa", error: "no encontrada" }[s.geo?.level] || "pendiente"}</span>`,
+      r?.late && `<span class="chip red">fuera de ventana</span>`,
+      r && !r.late && r.wait > 0 && `<span class="chip amber">espera ${Math.round(r.wait)} min</span>`,
+      s.tailLift && `<span class="chip">trampilla</span>`,
+      isOld(s.etd) && `<span class="chip amber">prevista ${esc(s.etd)}</span>`,
+      s.doneSt && `<span class="chip red">ya hecha: ${esc(s.doneSt)}</span>`,
+    ].filter(Boolean).join("");
+    return `<div class="stop ${s.kind}${isDone ? " done" : ""}${sel ? " sel" : ""}${warn ? " warn" : ""}${stopPass(s, r) ? "" : " hide"}" data-key="${esc(s.key)}">
+      <div class="num">${sch ? i + 1 : "•"}</div>
+      <div><div class="title">${esc(s.names)}</div><div class="addr">${esc(s.addr)} · ${esc(s.zip)}${s.extra ? " · " + esc(s.extra) : ""}</div></div>
+      <div class="right">${r ? `<span class="eta">${fmtMin(r.arrive)}</span>` : ""}
+        ${sch ? `<span class="move"><button data-mv="-1" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Subir">↑</button><button data-mv="1" data-i="${i}" ${i === order.length - 1 ? "disabled" : ""} aria-label="Bajar">↓</button></span>` : ""}</div>
+      <div class="line"><span class="tag ${s.kind}">${{E:"ENTREGA",R:"RECOGIDA",M:"ENT+REC"}[s.kind]}</span>${esc(s.qty)}${kg ? " · " + kg : ""}${win ? " · " + win : ""} ${chips}</div>
+      ${open ? `<div class="more">
+        <div class="meta">${geoBadge(s.geo)}${s.geo?.level === "google" ? ` Google: ${esc(s.geo.label)}` : ""}${r ? ` · carga tras parada ${fmtKg(r.load)}` : ""}${s.party ? " · " + esc(s.party) : ""}</div>
+        <div class="acts">
+          ${s.geo?.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navDest(s))}">Navegar</a><a class="btn waze" target="_blank" rel="noopener" href="${esc(wazeFor(navDest(s)))}">Waze</a>` : ""}
+          ${s.phone ? `<a class="btn call" href="tel:+34${s.phone}">Llamar</a>` : ""}
+          <span class="meta">Tel. <input class="tel" data-tel="${s.id}" value="${esc(fmtPhone(s.phone))}" placeholder="sin teléfono" inputmode="tel"></span>
+          ${!s.phone ? (hasKey ? `<button data-gtel="${s.id}">Buscar teléfono en Google</button>`
+            : `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent([bizName(s.names), s.extra, s.zip, "teléfono"].filter(Boolean).join(" "))}">Buscar teléfono</a>`) : ""}
+          ${sch ? `<label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" data-done="${esc(s.key)}" ${isDone ? "checked" : ""}> hecho</label>` : ""}
+        </div>
+        ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}
+        ${warn ? `<div class="fix"><input data-q="${s.id}" value="${esc(s.query)}" aria-label="Dirección para buscar"><button data-fix="${s.id}">Buscar</button>
+          <a class="btn" target="_blank" rel="noopener" title="Busca la empresa en Google Maps para ver su dirección real"
+             href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([bizName(s.names), s.extra, s.zip].filter(Boolean).join(", "))}">Ver empresa en Google</a>
+          ${hasKey ? `<button data-gver="${s.id}">Verificar en Google</button>` : ""}</div>` : ""}
+      </div>` : ""}
     </div>`;
   }).join("");
-
-  drawMap(order);
+}
+// Selección sincronizada lista ⇄ mapa
+function selectStop(key, fromMap){
+  state.sel = state.sel === key && !fromMap ? null : key;
+  renderList();
+  const row = $(`#stops .stop[data-key="${CSS.escape(key)}"]`);
+  if (fromMap){ row?.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
+  const mk = state.markers?.[key];
+  if (mk && state.sel){ map.panTo(mk.getLatLng()); mk.openPopup(); }
+}
+function updSetSum(){
+  const dep = $("#depot").value.replace(/,?\s*\d{5}\s*$/, "");
+  $("#setSum").innerHTML = `<b>Ajustes</b> · ${esc(dep)} · salida ${esc($("#start").value)} · ${esc($("#service").value || 0)} min/parada · ${$("#mode").value === "mixed" ? "ruta más corta" : "entregas primero"}${+$("#capacity").value ? " · máx. " + fmtKg(+$("#capacity").value) : ""}`;
 }
 
 // ---------- Albaranes (PDF con texto o foto con OCR) ----------
@@ -1543,6 +1671,16 @@ function loadTrip(trip){
 }
 
 $("#optimize").onclick = optimize;
+$("#filters").addEventListener("click", e => { const f = e.target.closest("[data-filter]"); if (f){ state.filter = f.dataset.filter; renderList(); } });
+$("#stops").addEventListener("click", e => {
+  if (e.target.closest("button, a, input, select, label, .more")) return;
+  const row = e.target.closest(".stop[data-key]"); if (row) selectStop(row.dataset.key, false);
+});
+$("#addBtn").onclick = () => { const m = $("#manualBox"); m.open = true; m.scrollIntoView({ block: "start", behavior: "smooth" }); m.querySelector("[name=n]").focus(); };
+$("#sendBtn").onclick = e => { e.stopPropagation(); $("#sharePop").hidden = !$("#sharePop").hidden; };
+document.addEventListener("click", e => { if (!$("#sharePop").hidden && !e.target.closest("#sharePop, #sendBtn")) $("#sharePop").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#sharePop").hidden = true; });
+["#depot", "#service", "#capacity", "#mode"].forEach(id => $(id).addEventListener("change", updSetSum));
 $("#regeo").onclick = () => { state.depot = null; geocodeAll(true); };
 ["#start", "#service", "#capacity"].forEach(s => $(s).addEventListener("input", render));
 $("#mode").addEventListener("change", () => { if (state.route) optimize(); });
